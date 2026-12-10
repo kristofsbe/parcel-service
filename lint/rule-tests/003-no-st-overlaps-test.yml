@@ -1,0 +1,18 @@
+id: 003-no-st-overlaps
+valid:
+  - |
+    class Q {
+      String sql = "select 1 from parcel p where ST_Intersects(p.geom, :g) and not ST_Touches(p.geom, :g)";
+    }
+invalid:
+  - |
+    class Q {
+      String sql = "select 1 from parcel p where ST_Overlaps(p.geom, :g)";
+    }
+  - |
+    class Q {
+      String sql = """
+          select 1 from parcel p
+          where st_overlaps(p.geom, :g)
+          """;
+    }

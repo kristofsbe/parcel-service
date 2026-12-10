@@ -1,0 +1,10 @@
+id: 001-no-jackson2-imports
+valid:
+  - import tools.jackson.databind.ObjectMapper;
+  - import tools.jackson.databind.json.JsonMapper;
+  - import com.fasterxml.jackson.annotation.JsonProperty;
+  - import com.fasterxml.jackson.annotation.*;
+invalid:
+  - import com.fasterxml.jackson.databind.ObjectMapper;
+  - import com.fasterxml.jackson.core.JsonParser;
+  - import static com.fasterxml.jackson.databind.SerializationFeature.INDENT_OUTPUT;
