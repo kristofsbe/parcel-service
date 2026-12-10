@@ -28,3 +28,48 @@ Short records of design choices, spike results and rejected agent changes. Newes
 - zizmor's `dangerous-triggers` finding on `gate-guard.yml` is suppressed inline: the workflow never checks out or runs PR code and has read-only permissions.
 - Required checks on `main`: `verify`, `proof` and `gate-guard` (GitHub Actions), not strict (a PR need not be up to date with `main`).
 - GitHub blocks `pull_request_target` on public repositories by default. A repository Actions policy allows that event for `.github/workflows/gate-guard.yml` only; without it the guard fails at startup and the required check never reports.
+
+## ADR-003 · Spike 8 · PASS: spatial round trip (2026-12-11)
+
+One EPSG:3812 polygon written through a JPA entity, read back through JPA and cross-checked with native SQL, against real PostGIS in Testcontainers. Passed on desk-1 and in CI.
+
+Versions resolved (all Boot-managed except JTS and the image):
+
+| Part | Version |
+|---|---|
+| Spring Boot | 4.2.0 |
+| Hibernate ORM + Spatial | 7.4.15.Final (geolatte-geom 1.11) |
+| JTS | 1.20.0, pinned in the root pom so core and Hibernate Spatial converge |
+| Flyway | 12.11.0 (`spring-boot-starter-flyway` + `flyway-database-postgresql`) |
+| PostgreSQL JDBC | 42.7.14 |
+| Testcontainers | 2.0.5 (`testcontainers-postgresql`, `testcontainers-junit-jupiter`), `spring-boot-testcontainers` with `@ServiceConnection` |
+| Image | `postgis/postgis:18-3.6` pinned as `postgis/postgis@sha256:4a43e3c3e5d55b9208240fc71db543b79c638766280c625a425bd0a2390989c4` = PostgreSQL 18.6 + PostGIS 3.6.4 |
+
+Verified (`adapters/.../ParcelRoundTripIT`, every repository call commits on its own, so the read hits the database):
+
+- JPA read-back: SRID 3812, `equalsExact` and identical coordinate arrays, every coordinate on the 1 mm grid, version 1, status `active`.
+- Native SQL, not through Hibernate's type mapping: `ST_AsText` equals a hand-written WKT string, `ST_SRID` = 3812, `ST_Area` = hand-computed 878.6436255 m² (±1e-6), `GeometryType` = `POLYGON`, `ST_IsValid`.
+- The database refuses a self-intersecting polygon (`parcel_geom_valid`) and a polygon with SRID 4326 (column typmod).
+- `spring.jpa.hibernate.ddl-auto=validate` accepts the Flyway schema, including `geometry(Polygon,3812)`.
+- The whole app starts against PostGIS with V1 applied (`app/.../ApplicationContextIT`); the smoke proof does the same with the built jar.
+- Non-vacuity: changing one millimetre in the expected WKT and area makes both round-trip tests fail.
+
+Decisions:
+
+- Grid: coordinates stay in metres (so SRID 3812 and `ST_Area` keep their meaning), snapped with a JTS fixed `PrecisionModel(1000)` = integer millimetres. `core.geometry.CanonicalGrid` holds the factory. PostGIS stores IEEE doubles, so on-grid values come back bit-identical; the database never re-snaps.
+- `core` may use JTS (`org.locationtech.jts`): a pure library, and validation and split are domain logic. The ArchUnit core rule already allowed it; no rule change.
+- `parcel` schema per the plan, plus `version >= 1`, `declared_area_m2 > 0` (contract: exclusiveMinimum 0) and an index on `parent_id`. No overlap trigger or advisory lock yet.
+- Versions start at 1 (contract): the entity presets `version = 1`, Hibernate keeps a preset version on insert. Ids are assigned by the application, so entities implement `Persistable` to tell Spring Data they are new.
+- Docker-backed tests are `*IT` classes run by failsafe inside `./mvnw verify`, so `mise run verify` and the `verify` CI job run them; no new CI job. `./mvnw verify -DskipITs` skips them for a fast loop. The image digest lives once, in the root pom property `postgis.image`, passed to the ITs as a system property and read by the smoke proof.
+- The smoke proof now starts PostGIS (`docker run --rm`, unique name, free port) because the app needs a database. `proof/run.sh` signals all tracked PIDs before waiting on any: PostgreSQL's smart shutdown waits for the app's pooled connections.
+
+Gotchas:
+
+- No `postgis/postgis` tag ships the planned 18.7 + 3.6.3; `18-3.6` (last rebuilt 2026-10-26) is 18.6 + 3.6.4. Same major lines; patch levels differ from the plan.
+- Testcontainers `DockerImageName` cannot parse `name:tag@sha256:…`; use `name@sha256:…` with `asCompatibleSubstituteFor("postgres")`.
+- Testcontainers 2 moved the class to `org.testcontainers.postgresql.PostgreSQLContainer` (not generic); the old `org.testcontainers.containers` class is still in the jar. Boot 4 serves it through the generic `JdbcContainerConnectionDetailsFactory` in `spring-boot-jdbc`.
+- Boot 4 test slices moved: `org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest` (`spring-boot-starter-data-jpa-test`), `org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase`.
+- Geometries read back by Hibernate have a floating `PrecisionModel` (SRID is kept). Coordinates are exact, but the domain must rebuild with `CanonicalGrid.FACTORY` before any overlay.
+- The PostGIS image already creates the extension in the default database; Flyway logs a harmless "already exists" warning.
+- PostgreSQL checks CHECK constraints in name order: a symmetric bowtie has zero area and fails `parcel_geom_has_area` before `parcel_geom_valid`.
+- AssertJ `assertThat(geometry)` binds to the raw `Comparable` overload and fails `-Werror` with an unchecked warning; cast to `Object` or assert on parts.
