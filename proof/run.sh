@@ -52,13 +52,16 @@ ASSERTIONS="$OUT/assertions.jsonl"
 started_at=$(now)
 export ROOT OUT SEED="$seed"
 
-# Processes a scenario starts; killed by PID on exit, failure or cancel.
+# Processes a scenario starts; killed by PID on exit, failure or cancel. All are signalled before
+# any is awaited: a database only finishes stopping once the app holding its connections is gone.
 TRACKED_PIDS=()
 track_pid() { TRACKED_PIDS+=("$1"); }
 cleanup() {
   local pid
   for pid in "${TRACKED_PIDS[@]}"; do
     kill "$pid" 2>/dev/null || true
+  done
+  for pid in "${TRACKED_PIDS[@]}"; do
     wait "$pid" 2>/dev/null || true
   done
 }

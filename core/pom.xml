@@ -14,4 +14,11 @@
   <name>parcel-service core</name>
   <description>Pure domain: no I/O, no framework imports.</description>
 
+  <dependencies>
+    <!-- Pure geometry library: validation, overlay and split are domain logic. -->
+    <dependency>
+      <groupId>org.locationtech.jts</groupId>
+      <artifactId>jts-core</artifactId>
+    </dependency>
+  </dependencies>
 </project>

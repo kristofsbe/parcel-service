@@ -1,6 +1,13 @@
 spring:
   application:
     name: parcel-service
+  # Connection from SPRING_DATASOURCE_URL / _USERNAME / _PASSWORD; Flyway owns the schema.
+  datasource:
+    url: jdbc:postgresql://localhost:5432/parcels
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
 management:
   endpoints:
     web:
