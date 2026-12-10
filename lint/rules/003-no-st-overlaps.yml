@@ -1,0 +1,8 @@
+id: 003-no-st-overlaps
+language: java
+severity: error
+message: Test overlap with ST_Intersects(a, b) AND NOT ST_Touches(a, b), not ST_Overlaps.
+note: Cause - ST_Overlaps is false for containment and equality, so a parcel inside or equal to another would pass.
+rule:
+  kind: string_literal
+  regex: '(?i)st_overlaps'

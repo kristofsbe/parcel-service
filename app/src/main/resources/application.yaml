@@ -1,0 +1,8 @@
+spring:
+  application:
+    name: parcel-service
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health

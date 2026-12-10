@@ -1,0 +1,52 @@
+name: gate-guard
+
+# Runs from the base branch and never checks out or runs PR code. Fails when a PR
+# changes a gate without the gate-change label. Gated paths: see docs/decisions.md.
+on:
+  pull_request_target: # zizmor: ignore[dangerous-triggers] base-branch code only, the PR is never checked out
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions: {}
+
+jobs:
+  gate-guard:
+    name: gate-guard
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Check gated paths
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          CHANGED_FILES: ${{ github.event.pull_request.changed_files }}
+          LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+        run: |
+          set -euo pipefail
+          gated='^(\.github/|lint/|proof/|sgconfig\.yml$|mise\.toml$|app/src/test/java/be/kristofs/parcels/architecture/)|(^|/)[^/]*thresholds[^/]*$'
+
+          # One line per changed file: name, then previous name (moving a gate file out counts too).
+          listing=$(gh api --paginate "repos/$REPO/pulls/$PR_NUMBER/files?per_page=100" \
+            --jq '.[] | [.filename, (.previous_filename // "")] | @tsv')
+          listed=$(printf '%s\n' "$listing" | grep -c . || true)
+          if [ "$listed" -lt "$CHANGED_FILES" ]; then
+            echo "::error::listed $listed of $CHANGED_FILES changed files (API limit); failing closed"
+            exit 1
+          fi
+
+          hits=$(printf '%s\n' "$listing" | tr '\t' '\n' | grep -E "$gated" | sort -u || true)
+          if [ -z "$hits" ]; then
+            echo "No gated paths changed."
+            exit 0
+          fi
+          echo "Gated paths changed:"
+          printf '%s\n' "$hits" | sed 's/^/  /'
+          if jq -e 'index("gate-change") != null' <<<"$LABELS" >/dev/null; then
+            echo "Label gate-change present: allowed, needs orchestrator review."
+            exit 0
+          fi
+          echo "::error::this PR changes gates; add the gate-change label with a reason in the PR body"
+          exit 1

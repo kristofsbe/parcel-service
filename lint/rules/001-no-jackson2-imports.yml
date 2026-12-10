@@ -1,0 +1,10 @@
+id: 001-no-jackson2-imports
+language: java
+severity: error
+message: Import Jackson 3 from tools.jackson.* (only com.fasterxml.jackson.annotation keeps its old package).
+note: Cause - Spring Boot 4 ships Jackson 3, which moved to tools.jackson; Boot 3 era code imports com.fasterxml.jackson.
+rule:
+  kind: import_declaration
+  regex: '^import\s+(static\s+)?com\.fasterxml\.jackson\.'
+  not:
+    regex: 'com\.fasterxml\.jackson\.annotation\.'
