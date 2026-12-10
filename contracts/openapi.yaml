@@ -1,0 +1,729 @@
+openapi: 3.1.0
+info:
+  title: parcel-service
+  version: 0.1.0
+  summary: Parcel register with server-side geometry rules.
+  description: |
+    Stores land parcels as GeoJSON. The server checks every shape, refuses
+    overlaps (shared edges are allowed) and refuses stale edits.
+
+    Rules that hold for every write:
+    - Geometry is a GeoJSON `Polygon` with one ring (no holes).
+    - Coordinates are snapped to the canonical grid: EPSG:3812 (Belgian
+      Lambert 2008), 1 mm. Validation and area run on the snapped shape.
+    - Two parcels in the same dataset may share edges but their interiors
+      never intersect. Containment and equality count as overlap.
+    - Writes that change a parcel need `If-Match` with the current `ETag`.
+    - A split plan is one atomic request: every piece is stored, or nothing is.
+
+    Coordinate reference systems: by default geometry is RFC 7946 GeoJSON
+    (WGS84 longitude/latitude). With `crs=EPSG:3812` geometry is in
+    Belgian Lambert 2008 metres (at most 3 decimals). The same parameter
+    applies to request and response bodies.
+
+    Errors use `application/problem+json` (RFC 9457).
+
+    No authentication in v1: the service runs locally and in tests only.
+  license:
+    name: MIT
+    identifier: MIT
+servers:
+  - url: http://localhost:8080
+    description: Local development
+security: []
+tags:
+  - name: rules
+    description: Grid and limits.
+  - name: datasets
+    description: Sets of parcels that are checked against each other.
+  - name: parcels
+    description: Parcels, edits and split plans.
+paths:
+  /rules:
+    get:
+      tags: [rules]
+      operationId: getRules
+      summary: Grid, minimum area and limits the server applies.
+      responses:
+        "200":
+          description: Current rules.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Rules"
+  /datasets:
+    post:
+      tags: [datasets]
+      operationId: createDataset
+      summary: Create a dataset (a set of parcels checked against each other).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DatasetCreate"
+      responses:
+        "201":
+          description: Created.
+          headers:
+            Location:
+              $ref: "#/components/headers/Location"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Dataset"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+  /datasets/{datasetId}:
+    parameters:
+      - $ref: "#/components/parameters/DatasetId"
+    get:
+      tags: [datasets]
+      operationId: getDataset
+      summary: Read a dataset.
+      responses:
+        "200":
+          description: The dataset.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Dataset"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /datasets/{datasetId}/parcels:
+    parameters:
+      - $ref: "#/components/parameters/DatasetId"
+      - $ref: "#/components/parameters/Crs"
+    get:
+      tags: [parcels]
+      operationId: listParcels
+      summary: List the parcels of a dataset.
+      parameters:
+        - name: status
+          in: query
+          description: "`active` (default) or `all` (includes parcels retired by a split)."
+          schema:
+            type: string
+            enum: [active, all]
+            default: active
+      responses:
+        "200":
+          description: Parcels as a FeatureCollection, ordered by `id`.
+          headers:
+            Content-Crs:
+              $ref: "#/components/headers/ContentCrs"
+          content:
+            application/geo+json:
+              schema:
+                $ref: "#/components/schemas/ParcelCollection"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    post:
+      tags: [parcels]
+      operationId: createParcel
+      summary: Create a parcel.
+      requestBody:
+        required: true
+        content:
+          application/geo+json:
+            schema:
+              $ref: "#/components/schemas/ParcelInput"
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ParcelInput"
+      responses:
+        "201":
+          description: Created.
+          headers:
+            Location:
+              $ref: "#/components/headers/Location"
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Content-Crs:
+              $ref: "#/components/headers/ContentCrs"
+          content:
+            application/geo+json:
+              schema:
+                $ref: "#/components/schemas/Parcel"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/GeometryRejected"
+  /datasets/{datasetId}/parcels/{parcelId}:
+    parameters:
+      - $ref: "#/components/parameters/DatasetId"
+      - $ref: "#/components/parameters/ParcelId"
+      - $ref: "#/components/parameters/Crs"
+    get:
+      tags: [parcels]
+      operationId: getParcel
+      summary: Read a parcel and its current ETag.
+      responses:
+        "200":
+          description: The parcel.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Content-Crs:
+              $ref: "#/components/headers/ContentCrs"
+          content:
+            application/geo+json:
+              schema:
+                $ref: "#/components/schemas/Parcel"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    put:
+      tags: [parcels]
+      operationId: replaceParcel
+      summary: Replace geometry and properties of an active parcel.
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
+      requestBody:
+        required: true
+        content:
+          application/geo+json:
+            schema:
+              $ref: "#/components/schemas/ParcelInput"
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ParcelInput"
+      responses:
+        "200":
+          description: Replaced. `version` is incremented.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Content-Crs:
+              $ref: "#/components/headers/ContentCrs"
+          content:
+            application/geo+json:
+              schema:
+                $ref: "#/components/schemas/Parcel"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Retired"
+        "412":
+          $ref: "#/components/responses/Stale"
+        "422":
+          $ref: "#/components/responses/GeometryRejected"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+    delete:
+      tags: [parcels]
+      operationId: deleteParcel
+      summary: Delete an active parcel that has no children.
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
+      responses:
+        "204":
+          description: Deleted.
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Retired"
+        "412":
+          $ref: "#/components/responses/Stale"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+  /datasets/{datasetId}/parcels/{parcelId}/split:
+    parameters:
+      - $ref: "#/components/parameters/DatasetId"
+      - $ref: "#/components/parameters/ParcelId"
+      - $ref: "#/components/parameters/Crs"
+    post:
+      tags: [parcels]
+      operationId: splitParcel
+      summary: Apply a split plan (one or more cut lines) as one atomic step.
+      description: |
+        Each line on its own must cut the parent into exactly two pieces.
+        Lines may cross each other. The parent is cut by all lines together;
+        every resulting piece must reach the minimum area.
+
+        On success the parent becomes `retired` (kept for lineage), every
+        piece is a new active parcel with `parentId` set, and each point
+        where a line meets the parent boundary is inserted as a vertex into
+        every active neighbour that shares that edge. Those neighbours get a
+        new `version` and are returned in `updatedNeighbours`.
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SplitPlan"
+      responses:
+        "201":
+          description: Split applied.
+          headers:
+            Content-Crs:
+              $ref: "#/components/headers/ContentCrs"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SplitResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Retired"
+        "412":
+          $ref: "#/components/responses/Stale"
+        "422":
+          $ref: "#/components/responses/SplitRejected"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+components:
+  parameters:
+    DatasetId:
+      name: datasetId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    ParcelId:
+      name: parcelId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    Crs:
+      name: crs
+      in: query
+      description: Coordinate reference system of request and response geometry.
+      schema:
+        type: string
+        enum: ["EPSG:4326", "EPSG:3812"]
+        default: "EPSG:4326"
+    IfMatch:
+      name: If-Match
+      in: header
+      required: true
+      description: The `ETag` of the version the client last read.
+      schema:
+        type: string
+        examples: ['"3"']
+  headers:
+    Location:
+      description: URL of the created resource.
+      schema:
+        type: string
+        format: uri-reference
+    ETag:
+      description: Strong entity tag of the parcel version, the decimal `version` in quotes.
+      schema:
+        type: string
+        examples: ['"1"']
+    ContentCrs:
+      description: CRS of the geometry in the body, as `<http://www.opengis.net/def/crs/EPSG/0/3812>` or `<http://www.opengis.net/def/crs/OGC/1.3/CRS84>`.
+      schema:
+        type: string
+  responses:
+    BadRequest:
+      description: Malformed JSON, wrong types, or an unknown `crs`.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    NotFound:
+      description: Dataset or parcel does not exist (or not in this dataset).
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    Retired:
+      description: The parcel was retired by a split, or has children and cannot be deleted.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    Stale:
+      description: Changed by someone else. `If-Match` does not match the current version.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/StaleProblem"
+    PreconditionRequired:
+      description: "`If-Match` header missing."
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    GeometryRejected:
+      description: The shape is invalid or overlaps other parcels.
+      content:
+        application/problem+json:
+          schema:
+            oneOf:
+              - $ref: "#/components/schemas/InvalidGeometryProblem"
+              - $ref: "#/components/schemas/OverlapProblem"
+            discriminator:
+              propertyName: type
+              mapping:
+                "urn:parcel-service:problem:invalid-geometry": "#/components/schemas/InvalidGeometryProblem"
+                "urn:parcel-service:problem:overlap": "#/components/schemas/OverlapProblem"
+    SplitRejected:
+      description: The split plan is refused, or a resulting piece is invalid.
+      content:
+        application/problem+json:
+          schema:
+            oneOf:
+              - $ref: "#/components/schemas/InvalidSplitProblem"
+              - $ref: "#/components/schemas/OverlapProblem"
+            discriminator:
+              propertyName: type
+              mapping:
+                "urn:parcel-service:problem:invalid-split": "#/components/schemas/InvalidSplitProblem"
+                "urn:parcel-service:problem:overlap": "#/components/schemas/OverlapProblem"
+  schemas:
+    Rules:
+      type: object
+      required: [grid, minAreaM2, maxVertices, areaCrs]
+      properties:
+        grid:
+          type: object
+          required: [crs, resolutionM]
+          properties:
+            crs:
+              type: string
+              const: "EPSG:3812"
+            resolutionM:
+              type: number
+              const: 0.001
+        areaCrs:
+          type: string
+          const: "EPSG:3812"
+          description: Area is planar area in this CRS, computed on the snapped shape.
+        minAreaM2:
+          type: number
+          description: Smallest allowed parcel or split piece.
+        maxVertices:
+          type: integer
+          description: Largest allowed number of distinct ring positions.
+    DatasetCreate:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+    Dataset:
+      type: object
+      required: [id, name, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+    Position:
+      description: "[x, y]: longitude/latitude for EPSG:4326, easting/northing in metres for EPSG:3812."
+      type: array
+      minItems: 2
+      maxItems: 2
+      items:
+        type: number
+    LinearRing:
+      description: Closed ring (first position equals last). Orientation is not significant on input; output rings are counter-clockwise (RFC 7946).
+      type: array
+      minItems: 4
+      items:
+        $ref: "#/components/schemas/Position"
+    Polygon:
+      type: object
+      required: [type, coordinates]
+      properties:
+        type:
+          type: string
+          const: Polygon
+        coordinates:
+          description: Exactly one ring. Holes are not supported.
+          type: array
+          minItems: 1
+          maxItems: 1
+          items:
+            $ref: "#/components/schemas/LinearRing"
+    LineString:
+      type: object
+      required: [type, coordinates]
+      properties:
+        type:
+          type: string
+          const: LineString
+        coordinates:
+          type: array
+          minItems: 2
+          items:
+            $ref: "#/components/schemas/Position"
+    OverlapGeometry:
+      description: Shared interior area. Polygon or MultiPolygon in the request CRS.
+      type: object
+      required: [type, coordinates]
+      properties:
+        type:
+          type: string
+          enum: [Polygon, MultiPolygon]
+        coordinates:
+          type: array
+    ParcelInputProperties:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        description:
+          type: [string, "null"]
+          maxLength: 2000
+        declaredAreaM2:
+          description: Legal or cadastral area, as declared. Stored, never used for rules.
+          type: [number, "null"]
+          exclusiveMinimum: 0
+    ParcelInput:
+      description: A GeoJSON Feature. `id` is ignored if present.
+      type: object
+      required: [type, geometry, properties]
+      properties:
+        type:
+          type: string
+          const: Feature
+        geometry:
+          $ref: "#/components/schemas/Polygon"
+        properties:
+          $ref: "#/components/schemas/ParcelInputProperties"
+    ParcelProperties:
+      type: object
+      required: [datasetId, name, description, declaredAreaM2, areaM2, version, status, parentId, childIds, createdAt, updatedAt]
+      properties:
+        datasetId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        description:
+          type: [string, "null"]
+        declaredAreaM2:
+          type: [number, "null"]
+        areaM2:
+          description: Planar area in EPSG:3812 of the stored (snapped) shape, in square metres.
+          type: number
+        version:
+          description: Starts at 1, incremented on every change. Equals the ETag value.
+          type: integer
+          minimum: 1
+        status:
+          type: string
+          enum: [active, retired]
+        parentId:
+          description: The parcel this one was split from.
+          type: [string, "null"]
+          format: uuid
+        childIds:
+          description: Pieces created when this parcel was split. Empty while active.
+          type: array
+          items:
+            type: string
+            format: uuid
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    Parcel:
+      description: A stored parcel as a GeoJSON Feature.
+      type: object
+      required: [type, id, geometry, properties]
+      properties:
+        type:
+          type: string
+          const: Feature
+        id:
+          type: string
+          format: uuid
+        geometry:
+          $ref: "#/components/schemas/Polygon"
+        properties:
+          $ref: "#/components/schemas/ParcelProperties"
+    ParcelCollection:
+      type: object
+      required: [type, features]
+      properties:
+        type:
+          type: string
+          const: FeatureCollection
+        features:
+          type: array
+          items:
+            $ref: "#/components/schemas/Parcel"
+    SplitPlan:
+      type: object
+      additionalProperties: false
+      required: [lines]
+      properties:
+        lines:
+          description: Cut lines. Each must cut the parent into exactly two pieces on its own.
+          type: array
+          minItems: 1
+          maxItems: 32
+          items:
+            $ref: "#/components/schemas/LineString"
+    SplitResult:
+      type: object
+      required: [parent, pieces, updatedNeighbours]
+      properties:
+        parent:
+          description: The parent, now `retired`, with `childIds` filled.
+          $ref: "#/components/schemas/Parcel"
+        pieces:
+          description: New active parcels, named "<parent name> 1", "<parent name> 2", ... in a deterministic order.
+          type: array
+          minItems: 2
+          items:
+            $ref: "#/components/schemas/Parcel"
+        updatedNeighbours:
+          description: Active neighbours that received the cut's boundary points as vertices.
+          type: array
+          items:
+            $ref: "#/components/schemas/Parcel"
+    Problem:
+      description: RFC 9457 problem details.
+      type: object
+      required: [type, title, status]
+      properties:
+        type:
+          type: string
+          format: uri-reference
+          description: |
+            One of:
+            `urn:parcel-service:problem:bad-request`,
+            `urn:parcel-service:problem:not-found`,
+            `urn:parcel-service:problem:retired`,
+            `urn:parcel-service:problem:has-children`,
+            `urn:parcel-service:problem:stale`,
+            `urn:parcel-service:problem:precondition-required`,
+            `urn:parcel-service:problem:invalid-geometry`,
+            `urn:parcel-service:problem:overlap`,
+            `urn:parcel-service:problem:invalid-split`.
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+          format: uri-reference
+    StaleProblem:
+      allOf:
+        - $ref: "#/components/schemas/Problem"
+        - type: object
+          required: [currentVersion]
+          properties:
+            type:
+              const: "urn:parcel-service:problem:stale"
+            currentVersion:
+              type: integer
+    GeometryReason:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          description: |
+            Stable machine code. Known values (aligned with parcel-geom's
+            reason codes once its fixtures are published):
+            `not-closed`, `too-few-positions`, `too-many-positions`,
+            `holes-not-supported`, `self-intersection`, `repeated-position`,
+            `collapsed-by-grid`, `below-minimum-area`, `out-of-range`.
+            Clients must accept unknown codes.
+          type: string
+        message:
+          type: string
+        position:
+          description: A position near the problem, in the request CRS.
+          $ref: "#/components/schemas/Position"
+    InvalidGeometryProblem:
+      allOf:
+        - $ref: "#/components/schemas/Problem"
+        - type: object
+          required: [reasons]
+          properties:
+            type:
+              const: "urn:parcel-service:problem:invalid-geometry"
+            reasons:
+              type: array
+              minItems: 1
+              items:
+                $ref: "#/components/schemas/GeometryReason"
+    OverlapConflict:
+      type: object
+      required: [parcelId, overlap, overlapAreaM2]
+      properties:
+        parcelId:
+          type: string
+          format: uuid
+        overlap:
+          $ref: "#/components/schemas/OverlapGeometry"
+        overlapAreaM2:
+          type: number
+    OverlapProblem:
+      allOf:
+        - $ref: "#/components/schemas/Problem"
+        - type: object
+          required: [conflicts]
+          properties:
+            type:
+              const: "urn:parcel-service:problem:overlap"
+            conflicts:
+              description: Every active parcel whose interior intersects the submitted shape.
+              type: array
+              minItems: 1
+              items:
+                $ref: "#/components/schemas/OverlapConflict"
+    SplitReason:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          description: |
+            Known values: `not-two-pieces` (a line crosses the boundary
+            more than twice or touches it without cutting), `does-not-cut`,
+            `piece-below-minimum-area`, `invalid-piece`, `invalid-line`.
+            Clients must accept unknown codes.
+          type: string
+        message:
+          type: string
+        lineIndex:
+          description: Index into `lines` when one line is the cause.
+          type: [integer, "null"]
+        pieceCount:
+          description: Number of pieces this line alone would produce.
+          type: [integer, "null"]
+    InvalidSplitProblem:
+      allOf:
+        - $ref: "#/components/schemas/Problem"
+        - type: object
+          required: [reasons]
+          properties:
+            type:
+              const: "urn:parcel-service:problem:invalid-split"
+            reasons:
+              type: array
+              minItems: 1
+              items:
+                $ref: "#/components/schemas/SplitReason"
