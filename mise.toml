@@ -1,0 +1,23 @@
+[tools]
+java = "temurin-25.0.5.1+2.0.LTS"
+ast-grep = "0.51.3"
+gitleaks = "8.30.1"
+"aqua:rhysd/actionlint" = "1.7.12"
+zizmor = "1.33.1"
+shellcheck = "0.11.0"
+jq = "1.8.1"
+
+[tasks.verify]
+description = "All static gates and tests: lint ledger, secrets, workflows, shell, Maven build"
+run = [
+  "lint/check.sh",
+  "gitleaks git --no-banner --redact .",
+  "actionlint",
+  "zizmor --offline --no-progress .github/workflows",
+  "shellcheck mvnw lint/*.sh proof/*.sh proof/scenarios/*.sh",
+  "./mvnw verify",
+]
+
+[tasks.proof]
+description = "Run a proof scenario: mise run proof [scenario] [--seed N]"
+run = "proof/run.sh"
