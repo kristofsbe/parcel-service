@@ -97,3 +97,33 @@ parcel-editor published `parcel-fixtures` 0.1.0 and `results.json` (release v0.1
 - Cut lines are two-position LineStrings, as in the fixtures.
 - EPSG:3812 input must be on the grid (≤ 3 decimals in metres); off-grid metres are refused with `non-integer-coordinate` instead of being snapped. WGS84 input is rounded to the grid by the fixtures' `toGrid` rule. Output WGS84 has 9 decimals, half up.
 - Output rings use the fixtures' canonical form. `/rules` reports `fixturesVersion` and the extent.
+
+## ADR-006 · Gate hardening (2026-12-11)
+
+Closes the gate holes found by the step-0 review. Supersedes the gate-guard scope of ADR-002 and its `mise run proof smoke` CI call.
+
+Gate guard:
+
+- Gated paths (label `gate-change`): `.github/` (workflows and the guard logic in `.github/gate-guard/`), `lint/`, `proof/` (runner, helpers, self-test, scenarios), `build/` (gate parent and compiler canaries), `.mvn/`, `mvnw`, `mvnw.cmd`, `mise.toml`, `sgconfig.yml`, `core/pom.xml` (the core classpath is a gate), the ArchUnit rules folder, every `archfixture/` package, every `.*ignore` file, gitleaks config, every `*thresholds*` file. Both names of a rename count.
+- Build config lives in `build/gates/pom.xml`, the parent of the root pom: the Spring Boot parent, Java release, JSpecify, compiler + Error Prone + NullAway, surefire, failsafe, enforcer and Spotless. Versions are literals, so a child property cannot override them. The root pom keeps the modules, app dependency versions and the PostGIS digest. A Spring Boot upgrade changes plugin versions and so needs the label.
+- Every other `pom.xml` is checked from the patch in `pulls/{n}/files`: changed lines may only be dependency entries (`dependency`, `exclusion(s)`, `groupId`, `artifactId`, `version`, `scope`, `type`, `classifier`, `optional`), `*.version` / `*.image` properties (not `*-plugin.version`), blank lines and comments without markup. Anything else (`build`, `plugin`, `profiles`, `skip*` properties, a new `<dependencies>` section, an added, removed or renamed pom, a pom without a patch) needs the label; routine dependency bumps do not. A line check cannot see that a `groupId`/`artifactId` sits in `<parent>`, so `lint/check.sh` requires the root's parent to be the gates pom and every module's parent to be the root (canary `lint/fixtures/006-pom-parent.xml`).
+- Rejected: gating whole poms (every bump would need the label); a verify-side pom check as the only layer (it runs PR code).
+- The workflow sparse-checks-out `.github/gate-guard/` from the base branch (no credentials, never the PR head) and runs `check.sh`. `.github/gate-guard/test.sh` runs the same decision against sample responses in `cases.json` (renames both ways, dependency-only pom change, plugin config, skip property, missing patch, truncated list) in `verify`. Guard changes take effect after merge.
+
+Lint:
+
+- `004-core-allowlist`: `core/src/main/**/*.java` may only use `java.`, `org.locationtech.jts.`, `org.jspecify.` and `be.kristofs.parcels.core.`. Imports of all four forms and qualified names in type positions and annotations are matched structurally. Qualified names in expressions (static calls, static fields, method references) are matched by shape (lowercase segments, then a type name), because ast-grep cannot resolve names; a one-segment package root slips through. The enforcing layers for that form are the core classpath (JTS and JSpecify only, `core/pom.xml` gated) and ArchUnit `CORE_IS_PURE` on bytecode, where import and fully qualified name look the same (canary `CoreClassUsingSpringByName`).
+- The 004 canaries run in a scratch copy of `sgconfig.yml` and the rules, with the fixtures under `core/src/main/java/` (must be flagged, except `Allowed.java`) and under `adapters/` and `core/src/test/` (must not be flagged), so the `files` glob is tested both ways.
+- ast-grep's own walk skips files named in `.gitignore` or `.ignore`, so the Java and SQL checks pass `git ls-files` explicitly; the 004 canary tree has `*` in both ignore files. `ast-grep-ignore` comments in Java fail lint.
+- 001 and 002 also match fully qualified names, with a canary per form. 002 now targets what jts-io-common 1.20.0 ships (`io.geojson`, `io.twkb`); `io.kml` and `io.gml2` are in jts-core and no longer flagged.
+- Compiler canaries in `build/canaries/` inherit the gates pom and must each fail with their own id: `[DeadException]` (Error Prone), `[NullAway]`, and a raw type warning under `failOnWarning`. New ArchUnit canary: adapters must not depend on app.
+
+Proof:
+
+- `mise run proof` without a scenario runs the whole inventory; CI runs `mise run proof --seed 1` on PRs and on `main`. An empty inventory fails. Touched-only selection can come when the pack gets slow; it must then select both sides of a rename, handle deletions, and run everything when the runner, `proof/lib/` or the build changes.
+- Each scenario runs in its own `bash -euo pipefail` process (`inherit_errexit`) that writes a completion marker only after `scenario` returns. All output for the sha and seed is deleted first, including scenarios since renamed or deleted. The runner writes `summary.json` last and judges it from disk: green only with this run's `runId`, timestamps after the run start, `completed`, at least one scenario assertion, every assertion passing, exit 0, the completion marker and a clean cleanup. Verdict: `proof/out/<sha>/run-<seed>.json`.
+- Cleanup: `track_pid` processes get SIGTERM; one still alive after its grace period is killed and fails the run. `track_container` containers must be gone afterwards; a failing `docker rm` or `docker inspect` fails the run. Testcontainers cleans up on the Maven side.
+- `proof/selftest/run.sh` (in `verify`) runs the real runner in a scratch repo against fake scenarios: early `exit 0`, crash at load, killed, no assertions, failing assertion, unchecked failing command, forged summary, stale summary, renamed and leftover scenarios, hung process, failing `docker rm` (stub), empty inventory are red; good scenarios and a removable container are green.
+- smoke: the jar is deleted, rebuilt and must be newer than the scenario start; Flyway's V1 row is read from `flyway_schema_history` (`success = true`) with psql in the container; the pinned image is recorded in `imageDigests`.
+
+Parked: `gitleaks git` skips merge-commit diffs. Accepted because `main` is squash-only with push protection.

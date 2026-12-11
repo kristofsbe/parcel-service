@@ -1,0 +1,37 @@
+id: 004-core-allowlist
+language: java
+severity: error
+files:
+  - core/src/main/**/*.java
+message: core may only use java.*, org.locationtech.jts.*, org.jspecify.* and be.kristofs.parcels.core.*; move framework, persistence, JSON and I/O code to adapters/ or app/ and pass core types or plain values across.
+note: Cause - core is the pure domain. This is an allowlist (imports of every form plus qualified names in code), so a new library is flagged until it is added here with a gate-change PR.
+rule:
+  any:
+    # Imports: single-type, static, wildcard and static wildcard.
+    - kind: import_declaration
+      not:
+        regex: '^import\s+(static\s+)?(java|org\.locationtech\.jts|org\.jspecify|be\.kristofs\.parcels\.core)\.'
+    # Qualified names in type positions (fields, new, casts, generics, throws, class literals)
+    # and annotations. Outermost node only; a lowercase first segment is a package.
+    - any:
+        - kind: scoped_type_identifier
+        - kind: scoped_identifier
+      regex: '^[a-z_]'
+      not:
+        any:
+          - regex: '^(java|org\.locationtech\.jts|org\.jspecify|be\.kristofs\.parcels\.core)\.'
+          - inside:
+              any:
+                - kind: scoped_type_identifier
+                - kind: scoped_identifier
+                - kind: import_declaration
+                - kind: package_declaration
+    # Qualified names in expressions (static calls, static fields, method references): package
+    # segments followed by a type name. Heuristic, as ast-grep cannot resolve names.
+    - kind: field_access
+      regex: '^[a-z_][A-Za-z0-9_]*(\.[a-z_][A-Za-z0-9_]*)+\.[A-Z]'
+      not:
+        any:
+          - regex: '^(java|org\.locationtech\.jts|org\.jspecify|be\.kristofs\.parcels\.core)\.'
+          - inside:
+              kind: field_access

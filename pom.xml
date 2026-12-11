@@ -4,16 +4,15 @@
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
   <modelVersion>4.0.0</modelVersion>
 
+  <!-- Compiler, Error Prone, NullAway, enforcer, Spotless and test plugins: build/gates/pom.xml. -->
   <parent>
-    <groupId>org.springframework.boot</groupId>
-    <artifactId>spring-boot-starter-parent</artifactId>
-    <version>4.2.0</version>
-    <relativePath/>
+    <groupId>be.kristofs.parcels</groupId>
+    <artifactId>parcel-service-gates</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+    <relativePath>build/gates/pom.xml</relativePath>
   </parent>
 
-  <groupId>be.kristofs.parcels</groupId>
   <artifactId>parcel-service-parent</artifactId>
-  <version>0.1.0-SNAPSHOT</version>
   <packaging>pom</packaging>
   <name>parcel-service</name>
   <description>Parcel register with server-side geometry rules.</description>
@@ -25,15 +24,7 @@
   </modules>
 
   <properties>
-    <java.version>25</java.version>
-    <maven.compiler.release>25</maven.compiler.release>
-    <jspecify.version>1.0.0</jspecify.version>
-    <error-prone.version>2.53.0</error-prone.version>
-    <nullaway.version>0.14.4</nullaway.version>
     <archunit.version>1.5.1</archunit.version>
-    <spotless.version>3.12.0</spotless.version>
-    <google-java-format.version>2.0.0</google-java-format.version>
-    <maven-enforcer-plugin.version>3.7.0</maven-enforcer-plugin.version>
     <jts.version>1.20.0</jts.version>
     <!-- PostgreSQL 18 + PostGIS 3.6 (tag 18-3.6), pinned by digest. Read by the ITs and the smoke proof. -->
     <postgis.image>postgis/postgis@sha256:4a43e3c3e5d55b9208240fc71db543b79c638766280c625a425bd0a2390989c4</postgis.image>
@@ -52,11 +43,6 @@
         <version>${project.version}</version>
       </dependency>
       <dependency>
-        <groupId>org.jspecify</groupId>
-        <artifactId>jspecify</artifactId>
-        <version>${jspecify.version}</version>
-      </dependency>
-      <dependency>
         <groupId>org.locationtech.jts</groupId>
         <artifactId>jts-core</artifactId>
         <version>${jts.version}</version>
@@ -68,117 +54,4 @@
       </dependency>
     </dependencies>
   </dependencyManagement>
-
-  <dependencies>
-    <dependency>
-      <groupId>org.jspecify</groupId>
-      <artifactId>jspecify</artifactId>
-    </dependency>
-  </dependencies>
-
-  <build>
-    <plugins>
-      <plugin>
-        <groupId>org.apache.maven.plugins</groupId>
-        <artifactId>maven-compiler-plugin</artifactId>
-        <configuration>
-          <release>${java.version}</release>
-          <showWarnings>true</showWarnings>
-          <failOnWarning>true</failOnWarning>
-          <compilerArgs>
-            <arg>-Xlint:all,-processing,-classfile,-serial</arg>
-            <arg>-XDcompilePolicy=simple</arg>
-            <arg>--should-stop=ifError=FLOW</arg>
-            <arg>-Xplugin:ErrorProne -XepDisableWarningsInGeneratedCode -XepExcludedPaths:.*/target/generated-sources/.* -Xep:NullAway:ERROR -XepOpt:NullAway:JSpecifyMode=true -XepOpt:NullAway:AnnotatedPackages=be.kristofs.parcels</arg>
-          </compilerArgs>
-          <annotationProcessorPaths>
-            <path>
-              <groupId>com.google.errorprone</groupId>
-              <artifactId>error_prone_core</artifactId>
-              <version>${error-prone.version}</version>
-            </path>
-            <path>
-              <groupId>com.uber.nullaway</groupId>
-              <artifactId>nullaway</artifactId>
-              <version>${nullaway.version}</version>
-            </path>
-          </annotationProcessorPaths>
-        </configuration>
-      </plugin>
-      <plugin>
-        <groupId>org.apache.maven.plugins</groupId>
-        <artifactId>maven-surefire-plugin</artifactId>
-        <configuration>
-          <!-- Mockito attaches its agent at runtime; say so explicitly on JDK 21+. -->
-          <argLine>-XX:+EnableDynamicAgentLoading -Xshare:off</argLine>
-        </configuration>
-      </plugin>
-      <plugin>
-        <!-- *IT classes need Docker (Testcontainers). They run in verify; -DskipITs skips them. -->
-        <groupId>org.apache.maven.plugins</groupId>
-        <artifactId>maven-failsafe-plugin</artifactId>
-        <configuration>
-          <argLine>-XX:+EnableDynamicAgentLoading -Xshare:off</argLine>
-          <systemPropertyVariables>
-            <postgis.image>${postgis.image}</postgis.image>
-          </systemPropertyVariables>
-        </configuration>
-      </plugin>
-      <plugin>
-        <groupId>org.apache.maven.plugins</groupId>
-        <artifactId>maven-enforcer-plugin</artifactId>
-        <version>${maven-enforcer-plugin.version}</version>
-        <executions>
-          <execution>
-            <id>enforce</id>
-            <goals>
-              <goal>enforce</goal>
-            </goals>
-            <configuration>
-              <rules>
-                <requireMavenVersion>
-                  <version>[3.9,4)</version>
-                </requireMavenVersion>
-                <requireJavaVersion>
-                  <version>[25,26)</version>
-                </requireJavaVersion>
-                <bannedDependencies>
-                  <excludes>
-                    <!-- Unmaintained json-simple comes with it; GeoJSON is mapped by hand. -->
-                    <exclude>org.locationtech.jts.io:jts-io-common</exclude>
-                    <exclude>com.googlecode.json-simple:json-simple</exclude>
-                    <!-- Property tests use an own seeded generator (see plan). -->
-                    <exclude>net.jqwik</exclude>
-                  </excludes>
-                </bannedDependencies>
-                <dependencyConvergence/>
-              </rules>
-            </configuration>
-          </execution>
-        </executions>
-      </plugin>
-      <plugin>
-        <groupId>com.diffplug.spotless</groupId>
-        <artifactId>spotless-maven-plugin</artifactId>
-        <version>${spotless.version}</version>
-        <configuration>
-          <java>
-            <googleJavaFormat>
-              <version>${google-java-format.version}</version>
-            </googleJavaFormat>
-            <removeUnusedImports/>
-          </java>
-        </configuration>
-        <executions>
-          <execution>
-            <id>spotless-check</id>
-            <phase>validate</phase>
-            <goals>
-              <goal>check</goal>
-            </goals>
-          </execution>
-        </executions>
-      </plugin>
-    </plugins>
-  </build>
 </project>

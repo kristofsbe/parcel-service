@@ -1,7 +1,8 @@
 name: gate-guard
 
-# Runs from the base branch and never checks out or runs PR code. Fails when a PR
-# changes a gate without the gate-change label. Gated paths: see docs/decisions.md.
+# Runs from the base branch and never checks out or runs PR code. Fails when a PR changes a gate
+# without the gate-change label. The decision lives in .github/gate-guard/ (gated paths and the
+# pom.xml dependency allowlist: see docs/decisions.md, ADR-006) and is tested in verify.
 on:
   pull_request_target: # zizmor: ignore[dangerous-triggers] base-branch code only, the PR is never checked out
     types: [opened, synchronize, reopened, labeled, unlabeled]
@@ -17,6 +18,11 @@ jobs:
       contents: read
       pull-requests: read
     steps:
+      # No ref: on pull_request_target this is the base branch, never the PR head.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/gate-guard
       - name: Check gated paths
         env:
           GH_TOKEN: ${{ github.token }}
@@ -26,27 +32,7 @@ jobs:
           LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
         run: |
           set -euo pipefail
-          gated='^(\.github/|lint/|proof/|sgconfig\.yml$|mise\.toml$|app/src/test/java/be/kristofs/parcels/architecture/)|(^|/)[^/]*thresholds[^/]*$'
-
-          # One line per changed file: name, then previous name (moving a gate file out counts too).
-          listing=$(gh api --paginate "repos/$REPO/pulls/$PR_NUMBER/files?per_page=100" \
-            --jq '.[] | [.filename, (.previous_filename // "")] | @tsv')
-          listed=$(printf '%s\n' "$listing" | grep -c . || true)
-          if [ "$listed" -lt "$CHANGED_FILES" ]; then
-            echo "::error::listed $listed of $CHANGED_FILES changed files (API limit); failing closed"
-            exit 1
-          fi
-
-          hits=$(printf '%s\n' "$listing" | tr '\t' '\n' | grep -E "$gated" | sort -u || true)
-          if [ -z "$hits" ]; then
-            echo "No gated paths changed."
-            exit 0
-          fi
-          echo "Gated paths changed:"
-          printf '%s\n' "$hits" | sed 's/^/  /'
-          if jq -e 'index("gate-change") != null' <<<"$LABELS" >/dev/null; then
-            echo "Label gate-change present: allowed, needs orchestrator review."
-            exit 0
-          fi
-          echo "::error::this PR changes gates; add the gate-change label with a reason in the PR body"
-          exit 1
+          # Every page of the file list (filename, previous_filename, status, patch).
+          gh api --paginate "repos/$REPO/pulls/$PR_NUMBER/files?per_page=100" \
+            | jq -s 'add // []' >"$RUNNER_TEMP/files.json"
+          .github/gate-guard/check.sh "$RUNNER_TEMP/files.json" "$CHANGED_FILES" "$LABELS"

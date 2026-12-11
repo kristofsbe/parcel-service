@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Docker stub for proof/selftest/run.sh. A container exists while $STUB_DOCKER_STATE/<name>
+# exists; STUB_DOCKER_RM_FAILS=1 makes `docker rm` fail.
+set -euo pipefail
+state=${STUB_DOCKER_STATE:?}
+case "$1 ${2:-}" in
+  "container inspect")
+    name=${*: -1}
+    if [[ -e "$state/$name" ]]; then
+      echo "stub-id"
+      exit 0
+    fi
+    echo "Error response from daemon: No such container: $name" >&2
+    exit 1
+    ;;
+  "rm -f")
+    if [[ "${STUB_DOCKER_RM_FAILS:-0}" == 1 ]]; then
+      echo "Error response from daemon: simulated removal failure" >&2
+      exit 1
+    fi
+    rm -f "$state/$3"
+    ;;
+  *)
+    echo "docker stub: unsupported: $*" >&2
+    exit 64
+    ;;
+esac

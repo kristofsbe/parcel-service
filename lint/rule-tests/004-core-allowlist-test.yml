@@ -1,0 +1,44 @@
+id: 004-core-allowlist
+valid:
+  - import java.util.List;
+  - import static java.util.Objects.requireNonNull;
+  - import java.util.*;
+  - import static java.util.Map.*;
+  - import org.locationtech.jts.geom.Polygon;
+  - import org.jspecify.annotations.Nullable;
+  - import be.kristofs.parcels.core.geometry.CanonicalGrid;
+  - |
+    package be.kristofs.parcels.core.parcel;
+    class Ok {
+      java.util.List<org.locationtech.jts.geom.Polygon> parts = new java.util.ArrayList<>();
+      Map.Entry<String, Integer> entry;
+      @org.jspecify.annotations.Nullable Object maybe;
+      int n = this.parts.size() + parts.size();
+      Object grid = be.kristofs.parcels.core.geometry.CanonicalGrid.FACTORY;
+      long now = java.lang.System.nanoTime();
+    }
+invalid:
+  - import org.springframework.util.StopWatch;
+  - import static org.springframework.util.Assert.notNull;
+  - import org.springframework.util.*;
+  - import static org.springframework.util.Assert.*;
+  - import javax.sql.DataSource;
+  - import be.kristofs.parcels.adapters.persistence.ParcelEntity;
+  - |
+    class Bad {
+      org.springframework.util.StopWatch watch;
+    }
+  - |
+    class Bad {
+      Object watch = new org.springframework.util.StopWatch();
+    }
+  - |
+    class Bad {
+      @org.springframework.stereotype.Component Object bean;
+    }
+  - |
+    class Bad {
+      void m(Object o) {
+        org.springframework.util.Assert.notNull(o, "o");
+      }
+    }

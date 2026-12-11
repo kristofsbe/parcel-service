@@ -1,8 +1,30 @@
 id: 002-no-jts-io-common
 valid:
+  # io, io.kml and io.gml2 ship in jts-core; only io.geojson and io.twkb are jts-io-common.
   - import org.locationtech.jts.io.WKTReader;
+  - import org.locationtech.jts.io.kml.KMLWriter;
+  - import org.locationtech.jts.io.gml2.GMLWriter;
   - import org.locationtech.jts.geom.GeometryFactory;
+  - |
+    class Ok {
+      org.locationtech.jts.io.WKTReader reader = new org.locationtech.jts.io.WKTReader();
+    }
 invalid:
   - import org.locationtech.jts.io.geojson.GeoJsonReader;
   - import org.locationtech.jts.io.geojson.GeoJsonWriter;
-  - import org.locationtech.jts.io.kml.KMLWriter;
+  - import org.locationtech.jts.io.twkb.TWKBReader;
+  - import org.locationtech.jts.io.geojson.*;
+  - import static org.locationtech.jts.io.geojson.GeoJsonConstants.NAME_TYPE;
+  - import static org.locationtech.jts.io.geojson.GeoJsonConstants.*;
+  - |
+    class Bad {
+      Object reader = new org.locationtech.jts.io.geojson.GeoJsonReader();
+    }
+  - |
+    class Bad {
+      org.locationtech.jts.io.geojson.GeoJsonWriter writer;
+    }
+  - |
+    class Bad {
+      String type = org.locationtech.jts.io.geojson.GeoJsonConstants.NAME_TYPE;
+    }

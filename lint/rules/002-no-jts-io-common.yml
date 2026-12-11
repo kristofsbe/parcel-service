@@ -2,7 +2,23 @@ id: 002-no-jts-io-common
 language: java
 severity: error
 message: Map GeoJSON by hand (DTO records + GeometryFactory) instead of using jts-io-common readers and writers.
-note: Cause - jts-io-common pulls in the unmaintained json-simple; the Maven enforcer also bans the artifact.
+note: Cause - jts-io-common (packages io.geojson and io.twkb) pulls in the unmaintained json-simple; the Maven enforcer also bans the artifact.
 rule:
-  kind: import_declaration
-  regex: 'org\.locationtech\.jts\.io\.(geojson|kml|gml2)\b'
+  any:
+    # Imports of every form (single-type, static, wildcard, static wildcard).
+    - kind: import_declaration
+      regex: 'org\.locationtech\.jts\.io\.(geojson|twkb)\b'
+    # Fully qualified names in code (outermost node only).
+    - any:
+        - kind: scoped_type_identifier
+        - kind: scoped_identifier
+        - kind: field_access
+      regex: '^org\.locationtech\.jts\.io\.(geojson|twkb)\b'
+      not:
+        inside:
+          any:
+            - kind: scoped_type_identifier
+            - kind: scoped_identifier
+            - kind: field_access
+            - kind: import_declaration
+            - kind: package_declaration
