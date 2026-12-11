@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: parcel-service
-  version: 0.4.0
+  version: 0.4.1
   summary: Parcel register with server-side geometry rules.
   description: |
     Stores land parcels as GeoJSON. The server checks every shape, refuses
@@ -549,10 +549,14 @@ components:
     CutLine:
       description: |
         A cut polyline: a LineString with 2 to 64 positions. Rules, each
-        refused with the `lineReason` given:
+        refused with the `lineReason` given, in `grid.json`
+        `checkOrder.cut` order:
+        - Fewer than 2 or more than 64 positions, counted before
+          consecutive repeats are dropped: `cut-point-count` (a 422, not a
+          schema error).
         - Consecutive equal positions or zero length:
           `cut-degenerate-line`.
-        - The line is simple: no self-intersection, no self-touch, and
+        - The line is simple: no crossing, no self-touch, no fold-back, and
           its two ends do not meet (a closed line is refused too):
           `cut-self-intersects`.
         - Both ends lie outside the parcel or on its boundary:
@@ -561,9 +565,11 @@ components:
         - The line meets the parcel boundary exactly twice, at an entry and
           an exit, and the part between them lies inside the parcel. Parts
           outside the parcel (ends that stick out) are trimmed to the
-          boundary and ignored. A line that leaves and re-enters the parcel,
-          touches the boundary between entry and exit, or otherwise cuts
-          more than two pieces: `cut-more-than-two-pieces`.
+          boundary and ignored. One straight segment inside the parcel more
+          than once, or any other cut into more than two pieces:
+          `cut-more-than-two-pieces`. Every segment inside at most once,
+          but the line leaves and comes back, or a bend touches the
+          boundary from inside: `cut-reenters-parcel`.
         - A line that runs along a parcel edge: `cut-along-edge`; one that
           does not enter the interior: `cut-misses-parcel`.
       type: object
@@ -573,9 +579,8 @@ components:
           type: string
           const: LineString
         coordinates:
+          description: 2 to 64 positions; other counts give 422 `cut-point-count`.
           type: array
-          minItems: 2
-          maxItems: 64
           items:
             $ref: "#/components/schemas/Position"
     OverlapPolygon:
@@ -869,9 +874,10 @@ components:
           description: |
             For `plan-line-invalid`: the single-cut code, in
             `checkOrder.cut` order: `non-integer-coordinate`,
-            `out-of-extent`, `cut-degenerate-line`, `cut-self-intersects`,
-            `cut-endpoint-inside`, `cut-along-edge`, `cut-misses-parcel`,
-            `cut-more-than-two-pieces`. Clients must accept unknown codes.
+            `cut-point-count`, `out-of-extent`, `cut-degenerate-line`,
+            `cut-self-intersects`, `cut-endpoint-inside`, `cut-along-edge`,
+            `cut-misses-parcel`, `cut-more-than-two-pieces`,
+            `cut-reenters-parcel`. Clients must accept unknown codes.
           type: [string, "null"]
     InvalidSplitProblem:
       allOf:
