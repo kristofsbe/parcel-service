@@ -20,7 +20,7 @@ import org.springframework.web.bind.annotation.RestController;
 class DatasetController {
 
   /** The shared fixtures release whose rules core follows (vendored under {@code fixtures/}). */
-  static final String FIXTURES_VERSION = "0.1.2";
+  static final String FIXTURES_VERSION = "0.2.0";
 
   private final DatasetStore datasets;
   private final GeometryRules rules;

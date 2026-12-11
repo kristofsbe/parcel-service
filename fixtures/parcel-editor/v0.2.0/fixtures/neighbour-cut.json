@@ -1,6 +1,6 @@
 {
   "$schema": "./schema/fixtures.schema.json",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "category": "neighbour-cut",
   "cases": [
     {
@@ -57,7 +57,7 @@
     },
     {
       "id": "shared-slanted-edge-snap-moves",
-      "description": "Shared edge is slanted; the intersection (115000.3, 50001) snaps to (115000, 50001), off the original edge. Both parcels get the same vertex, so a loses and b gains exactly 15,000 mm².",
+      "description": "Shared edge is slanted; the intersection (115000.3, 50001) snaps to (115000, 50001), off the original edge. Both parcels get the same vertex, so a loses and b gains exactly 15,000 mm\u00b2.",
       "input": {
         "parcels": [
           {
@@ -700,6 +700,59 @@
       "expected": {
         "ok": false,
         "reason": "set-overlap"
+      }
+    },
+    {
+      "id": "bent-cut-next-to-neighbour",
+      "description": "A bent cut leaves through the edge shared with the neighbour; the snapped exit point goes into both parcels and the shared edge stays identical.",
+      "input": {
+        "parcels": [
+          {
+            "id": "a",
+            "ring": [
+              [650000000, 670000000],
+              [650100000, 670000000],
+              [650100000, 670100000],
+              [650000000, 670100000],
+              [650000000, 670000000]
+            ]
+          },
+          {
+            "id": "b",
+            "ring": [
+              [650100000, 670000000],
+              [650200000, 670000000],
+              [650200000, 670100000],
+              [650100000, 670100000],
+              [650100000, 670000000]
+            ]
+          }
+        ],
+        "targetId": "a",
+        "lines": [
+          [
+            [650050000, 669990000],
+            [650050000, 670050000],
+            [650110000, 670081000]
+          ]
+        ]
+      },
+      "expected": {
+        "ok": true,
+        "pieceCount": 2,
+        "pieceAreas2Mm2": ["6291650000", "13708350000"],
+        "inserted": [
+          [650050000, 670000000],
+          [650100000, 670075833]
+        ],
+        "neighbours": [
+          {
+            "id": "b",
+            "vertexCount": 5,
+            "area2Mm2": "20000000000",
+            "contains": [[650100000, 670075833]]
+          }
+        ]
       }
     }
   ]

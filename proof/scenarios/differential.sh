@@ -34,7 +34,7 @@ scenario() {
     | ($hits | length) == ($keys | length) and ($hits | sort) == ($keys | sort)' "$result"
 
   # Independent count: the fixture files of the pinned release, not the test's own bookkeeping.
-  fixtures="$ROOT/fixtures/parcel-editor/v0.1.2/fixtures"
+  fixtures="$ROOT/fixtures/parcel-editor/v0.2.0/fixtures"
   check "differential: counts cover exactly the six case files and the two polyline files" jq -e \
     '(.counts | keys) == ["cut.json", "divide.json", "extra/cut.json", "extra/split-plan.json",
                           "neighbour-cut.json", "roundtrip.json", "split-plan.json",

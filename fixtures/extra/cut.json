@@ -77,10 +77,19 @@
     },
     {
       "id": "polyline-repeated-position",
-      "description": "Two consecutive positions are equal.",
+      "description": "Two consecutive positions are equal: the repeat is dropped (fixtures 0.2.0 cutLine.repeatedPoints) and the line cuts straight across.",
       "input": {
         "ring": [[650000000, 670000000], [650100000, 670000000], [650100000, 670100000], [650000000, 670100000], [650000000, 670000000]],
         "line": [[649990000, 670050000], [650050000, 670050000], [650050000, 670050000], [650110000, 670050000]]
+      },
+      "expected": { "ok": true, "pieceCount": 2, "pieceAreas2Mm2": ["10000000000", "10000000000"], "parentArea2Mm2": "20000000000", "inserted": [[650000000, 670050000], [650100000, 670050000]] }
+    },
+    {
+      "id": "polyline-all-positions-equal",
+      "description": "Three equal positions: after dropping repeats one point is left.",
+      "input": {
+        "ring": [[650000000, 670000000], [650100000, 670000000], [650100000, 670100000], [650000000, 670100000], [650000000, 670000000]],
+        "line": [[650050000, 670050000], [650050000, 670050000], [650050000, 670050000]]
       },
       "expected": { "ok": false, "reason": "cut-degenerate-line" }
     },

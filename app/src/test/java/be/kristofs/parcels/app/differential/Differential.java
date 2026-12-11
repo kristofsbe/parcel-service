@@ -902,7 +902,7 @@ final class Differential {
         return Optional.of(false);
       }
       for (int j = 0; j < lineIndex; j++) {
-        if (pg.chordsOverlap(target, lineWkt(lines.get(j)), lineWkt(lines.get(lineIndex)))) {
+        if (pg.sameChord(target, lineWkt(lines.get(j)), lineWkt(lines.get(lineIndex)))) {
           return Optional.of(true);
         }
       }
@@ -930,9 +930,7 @@ final class Differential {
     @Nullable String expression =
         switch (reason) {
           case "out-of-extent" -> "NOT ST_CoveredBy(l, extent)";
-          case "cut-degenerate-line" ->
-              "EXISTS (SELECT 1 FROM generate_series(1, ST_NumPoints(l) - 1) i"
-                  + " WHERE ST_Equals(ST_PointN(l, i), ST_PointN(l, i + 1)))";
+          case "cut-degenerate-line" -> "ST_Length(l) = 0";
           case "cut-self-intersects" -> "NOT ST_IsSimple(l) OR ST_IsClosed(l)";
           case "cut-endpoint-inside" ->
               "ST_Contains(t, ST_StartPoint(l)) OR ST_Contains(t, ST_EndPoint(l))";

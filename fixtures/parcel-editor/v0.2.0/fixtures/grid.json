@@ -1,5 +1,5 @@
 {
-  "version": "0.1.2",
+  "version": "0.2.0",
   "crs": "EPSG:3812",
   "crsName": "ETRS89 / Belgian Lambert 2008",
   "unit": "mm",
@@ -13,7 +13,7 @@
   "inputShape": {
     "rule": "Every argument that comes from outside (rings, cut lines, split plan line lists, points, divide targets, options) is checked for shape before it is read. A malformed value gets a reason code, never an exception.",
     "points": "A point is an array of exactly two numbers, each a safe integer (|v| <= 2^53 - 1) in millimetres. null, undefined, NaN, Infinity, strings, nested arrays and arrays of another length are refused with non-integer-coordinate.",
-    "lines": "A cut line is an array of exactly two points. Anything else (null, one or three points, a malformed point) is refused with non-integer-coordinate. A split plan checks its lines in index order, so a malformed line gives plan-line-invalid with its lineIndex and lineReason non-integer-coordinate unless an earlier line failed first; a plan that is not an array, or is empty, gives plan-empty.",
+    "lines": "A cut line is an array of 2 to 64 points (cutLine). A value that is not an array, or holds anything that is not a point (null, a hole in a sparse array, a malformed point), is refused with non-integer-coordinate; an array of points of another length gets cut-point-count. A split plan checks its lines in index order, so a malformed line gives plan-line-invalid with its lineIndex and lineReason unless an earlier line failed first; a plan that is not an array, or is empty, gives plan-empty.",
     "divideTarget": "An object with mode split-off and a finite number targetMm2, or mode equal-parts and an integer parts. Anything else is divide-invalid-target.",
     "options": "An options argument that is not an object is ignored (defaults apply). A minAreaMm2 that is not a finite number >= 0 means the default. An angleDeg that is present but not a finite number is divide-invalid-angle.",
     "sets": "A set is an array of { id: string, polygon } entries whose polygon came from validation. A set that is not an array, or an entry of another shape, is refused with unknown-parcel."
@@ -87,6 +87,19 @@
     "validation": "After the operation every ring must be valid and no two interiors may intersect; otherwise the whole operation is refused with cut-snap-invalid.",
     "fixtures": "neighbour-cut.json"
   },
+  "cutLine": {
+    "encoding": "A list of [x, y] grid points: a polyline (GeoJSON LineString order). A two-point line is a straight cut.",
+    "minPoints": 2,
+    "maxPoints": 64,
+    "repeatedPoints": "Consecutive repeated points are dropped before the line is checked; the point count (minPoints, maxPoints) is taken before that.",
+    "simple": "After dropping repeats the line must be simple: no two non-adjacent segments share a point (no crossing or touching, so a closed line is refused), and no two adjacent segments fold back over each other. Otherwise cut-self-intersects.",
+    "ends": "The first and last points must lie outside the parcel or on its boundary (else cut-endpoint-inside). The parts of the line outside the parcel are dropped: the ends are trimmed to the boundary.",
+    "bends": "Bend points may lie inside, outside or on the boundary. Bend points inside the parcel become vertices of both pieces, unchanged (they are grid points).",
+    "twoPieces": "A valid cut crosses the boundary exactly twice (in once, out once) and the part in between (the chord) stays strictly inside the parcel. The chord runs from a boundary point, through the bend points between, to a boundary point; the two boundary points are computed exactly, snapped once and inserted as in sharedEdgeRule.",
+    "refusals": "No stretch inside: cut-misses-parcel. One straight segment inside more than once (crossing a concave part, or touching a reflex vertex from inside): cut-more-than-two-pieces. Every segment inside at most once but the line inside in two or more stretches (it exits and comes back, or a bend point touches the boundary from inside): cut-reenters-parcel. A segment along an edge: cut-along-edge.",
+    "splitPlan": "Each line of a split plan must be a valid cut on its own. Lines may cross each other any number of times, touch and share stretches; every point where two chords meet is a node, computed crossings are snapped once, and the pieces are the faces of the boundary and all chords. Two lines with the same chord are plan-duplicate-line.",
+    "divide": "Divide by area uses straight two-point lines only."
+  },
   "minAreaMm2Default": 1000000,
   "divideTolerance": {
     "floorMm2": 500000,
@@ -126,12 +139,15 @@
     ],
     "cut": [
       "non-integer-coordinate",
+      "cut-point-count",
       "out-of-extent",
       "cut-degenerate-line",
+      "cut-self-intersects",
       "cut-endpoint-inside",
       "cut-along-edge",
       "cut-misses-parcel",
       "cut-more-than-two-pieces",
+      "cut-reenters-parcel",
       "cut-snap-invalid",
       "piece-below-minimum-area"
     ],
@@ -158,7 +174,7 @@
   "reasonCodes": {
     "non-integer-coordinate": {
       "usedBy": "validate, cut",
-      "meaning": "A coordinate is not a safe integer number of millimetres (or a point is not two numbers, or a line is not two points)."
+      "meaning": "A coordinate is not a safe integer number of millimetres (or a point is not two numbers, or a cut line is not a list of points)."
     },
     "out-of-extent": {
       "usedBy": "validate, cut",
@@ -180,17 +196,25 @@
       "usedBy": "validate",
       "meaning": "Two non-adjacent edges cross or touch, or two adjacent edges fold back over each other (spike)."
     },
+    "cut-point-count": {
+      "usedBy": "cut",
+      "meaning": "The cut line has fewer than 2 or more than 64 points (counted as given, before repeated points are dropped)."
+    },
     "cut-degenerate-line": {
       "usedBy": "cut",
-      "meaning": "The two endpoints of the cut line are the same point."
+      "meaning": "All points of the cut line are the same point."
+    },
+    "cut-self-intersects": {
+      "usedBy": "cut",
+      "meaning": "The cut line crosses or touches itself: two non-adjacent segments share a point, or two adjacent segments fold back over each other."
     },
     "cut-endpoint-inside": {
       "usedBy": "cut",
-      "meaning": "A cut endpoint lies strictly inside the parcel; endpoints must be outside or on the boundary."
+      "meaning": "The first or last point of the cut line lies strictly inside the parcel, so the line does not fully cross it; ends must be outside or on the boundary."
     },
     "cut-along-edge": {
       "usedBy": "cut",
-      "meaning": "The cut line overlaps a boundary edge over a positive length."
+      "meaning": "A segment of the cut line overlaps a boundary edge over a positive length."
     },
     "cut-misses-parcel": {
       "usedBy": "cut",
@@ -198,7 +222,11 @@
     },
     "cut-more-than-two-pieces": {
       "usedBy": "cut",
-      "meaning": "The cut line passes through the interior more than once, so it would make three or more pieces."
+      "meaning": "One straight segment of the cut line passes through the interior more than once (it crosses the boundary too often), so it would make three or more pieces."
+    },
+    "cut-reenters-parcel": {
+      "usedBy": "cut",
+      "meaning": "Each segment passes through the interior at most once, but the line is inside the parcel in more than one stretch: it leaves and comes back, or a bend point touches the boundary from inside. It would make three or more pieces."
     },
     "cut-snap-invalid": {
       "usedBy": "cut, split plan, set, divide",
@@ -218,7 +246,7 @@
     },
     "plan-duplicate-line": {
       "usedBy": "split plan",
-      "meaning": "Two lines cut along the same chord of the parcel (identical or overlapping collinear lines)."
+      "meaning": "Two lines have the same part inside the parcel (the same chord, ignoring direction and straight-through bend points)."
     },
     "unknown-parcel": {
       "usedBy": "set",

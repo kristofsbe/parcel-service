@@ -19,6 +19,7 @@
     "splitConservation",
     "snapping",
     "sharedEdgeRule",
+    "cutLine",
     "minAreaMm2Default",
     "divideTolerance",
     "wgs84",
@@ -191,6 +192,58 @@
         }
       }
     },
+    "cutLine": {
+      "type": "object",
+      "required": [
+        "encoding",
+        "minPoints",
+        "maxPoints",
+        "repeatedPoints",
+        "simple",
+        "ends",
+        "bends",
+        "twoPieces",
+        "refusals",
+        "splitPlan",
+        "divide"
+      ],
+      "properties": {
+        "encoding": {
+          "type": "string"
+        },
+        "minPoints": {
+          "const": 2
+        },
+        "maxPoints": {
+          "const": 64
+        },
+        "repeatedPoints": {
+          "type": "string"
+        },
+        "simple": {
+          "type": "string"
+        },
+        "ends": {
+          "type": "string"
+        },
+        "bends": {
+          "type": "string"
+        },
+        "twoPieces": {
+          "type": "string"
+        },
+        "refusals": {
+          "type": "string"
+        },
+        "splitPlan": {
+          "type": "string"
+        },
+        "divide": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
     "minAreaMm2Default": {
       "type": "integer"
     },
@@ -272,11 +325,14 @@
         "duplicate-vertex",
         "zero-area",
         "self-intersection",
+        "cut-point-count",
         "cut-degenerate-line",
+        "cut-self-intersects",
         "cut-endpoint-inside",
         "cut-along-edge",
         "cut-misses-parcel",
         "cut-more-than-two-pieces",
+        "cut-reenters-parcel",
         "cut-snap-invalid",
         "piece-below-minimum-area",
         "plan-empty",
@@ -374,7 +430,33 @@
           },
           "additionalProperties": false
         },
+        "cut-point-count": {
+          "type": "object",
+          "required": ["usedBy", "meaning"],
+          "properties": {
+            "usedBy": {
+              "type": "string"
+            },
+            "meaning": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
         "cut-degenerate-line": {
+          "type": "object",
+          "required": ["usedBy", "meaning"],
+          "properties": {
+            "usedBy": {
+              "type": "string"
+            },
+            "meaning": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "cut-self-intersects": {
           "type": "object",
           "required": ["usedBy", "meaning"],
           "properties": {
@@ -427,6 +509,19 @@
           "additionalProperties": false
         },
         "cut-more-than-two-pieces": {
+          "type": "object",
+          "required": ["usedBy", "meaning"],
+          "properties": {
+            "usedBy": {
+              "type": "string"
+            },
+            "meaning": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "cut-reenters-parcel": {
           "type": "object",
           "required": ["usedBy", "meaning"],
           "properties": {

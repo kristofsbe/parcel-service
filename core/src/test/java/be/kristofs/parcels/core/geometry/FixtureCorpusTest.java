@@ -43,11 +43,11 @@ import org.locationtech.jts.operation.valid.IsValidOp;
 class FixtureCorpusTest {
 
   private static final Path ROOT = Path.of(System.getProperty("fixtures.dir", "../fixtures"));
-  private static final Path RELEASE = ROOT.resolve("parcel-editor/v0.1.2");
+  private static final Path RELEASE = ROOT.resolve("parcel-editor/v0.2.0");
   private static final Path CASES = RELEASE.resolve("fixtures");
   private static final Path EXTRA = ROOT.resolve("extra");
 
-  /** Cases of the pinned release that contradict an announced rule (none for 0.1.2). */
+  /** Cases of the pinned release that contradict an announced rule (none for 0.2.0). */
   private static final Map<String, String> ERRATA = Map.of();
 
   /** Per file: passed, failed, skipped. */

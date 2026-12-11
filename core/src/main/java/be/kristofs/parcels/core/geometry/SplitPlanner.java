@@ -27,8 +27,8 @@ import org.locationtech.jts.geom.Polygon;
  *   <li>{@link #plan}: several lines that may cross. {@code plan-empty}, {@code plan-line-invalid}
  *       (first line that is not a valid single cut of the target alone, snapping and minimum area
  *       included, with its cut code as {@code lineReason}), {@code plan-duplicate-line} (later line
- *       of a pair that cuts along the same stretch), {@code cut-snap-invalid}, {@code
- *       piece-below-minimum-area}.
+ *       of a pair with the same chord; shared stretches are allowed), {@code cut-snap-invalid},
+ *       {@code piece-below-minimum-area}.
  *   <li>{@link #splitInSet}: the parcel to split among the other parcels of its dataset: {@code
  *       duplicate-parcel-id}, {@code unknown-parcel}, {@code set-overlap}, then the cut order for
  *       one line, the plan order otherwise. Neighbours sharing a cut edge get the same snapped

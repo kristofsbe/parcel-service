@@ -262,7 +262,7 @@ class ApiContractIT {
   void rulesAndDatasets() throws Exception {
     Reply rules = get("/rules", "/rules");
     assertThat(rules.status()).isEqualTo(200);
-    assertThat(rules.body().get("fixturesVersion").stringValue()).isEqualTo("0.1.2");
+    assertThat(rules.body().get("fixturesVersion").stringValue()).isEqualTo("0.2.0");
     assertThat(rules.body().path("extent").path("minX").decimalValue())
         .isEqualByComparingTo("500000");
     assertThat(rules.body().get("maxVertices").intValue()).isEqualTo(1000);

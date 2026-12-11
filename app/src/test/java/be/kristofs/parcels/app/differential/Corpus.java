@@ -22,7 +22,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * The pinned parcel-editor fixture release, read only from the pinned files: {@code results.json}
- * and the case files come from {@code fixtures/parcel-editor/v0.1.2/}, whose sha256 sums are in
+ * and the case files come from {@code fixtures/parcel-editor/v0.2.0/}, whose sha256 sums are in
  * {@code lint/fixtures-pin.sha256}. The case files are read out of the pinned tarball itself.
  *
  * @param results parcel-geom's published {@code results.json}
@@ -31,7 +31,7 @@ import tools.jackson.databind.json.JsonMapper;
  */
 record Corpus(JsonNode results, String resultsSha256, Map<String, JsonNode> cases) {
 
-  static final String VERSION = "0.1.2";
+  static final String VERSION = "0.2.0";
   static final String RELEASE = "fixtures/parcel-editor/v" + VERSION;
   static final String RESULTS = RELEASE + "/results.json";
   static final String TARBALL = RELEASE + "/parcel-fixtures-" + VERSION + ".tar.gz";

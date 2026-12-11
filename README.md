@@ -11,8 +11,8 @@ Key numbers (method and sources in [docs/proof.md](docs/proof.md)):
 - 160 barrier-controlled races on real PostGIS transactions: exactly one winner per conflicting pair, both writers for a shared edge.
 - Lock replaced by a no-op: 7 of 8 race cases fail. Trigger only, no lock: both overlapping writers committed in 14 of 20 races.
 - T-junctions reported as overlap: 432 of 999 on metre doubles, 0 of 999 on the integer-millimetre copy `geom_mm`.
-- Client, server and database agree on the shared fixtures: 105 cases in core; validate 30/31 (+1 allowlisted), cut 25/25, split-plan 16/16, neighbour-cut 14/14 against PostGIS 3.6.4 / GEOS 3.14.1.
-- Mutation testing on core geometry: 992 mutants, 77.62 % killed (floor 74 %), 21 of 21 critical mutants killed.
+- Client, server and database agree on the shared fixtures 0.2.0: 124 cases, 105 compared in core (19 divide and round-trip cases skipped); validate 30/31 (+1 allowlisted), cut 39/39, split-plan 20/20, neighbour-cut 15/15 against PostGIS 3.6.4 / GEOS 3.14.1.
+- Mutation testing on core geometry: 1013 mutants, 77.59 % killed (floor 74 %), 21 of 21 critical mutants killed.
 
 ## Proof
 
@@ -109,7 +109,7 @@ What I'd add in production: authentication and per-dataset authorisation, a lock
 
 ## 7. Mutation testing and corrections ledger
 
-PIT 1.30.2 on core geometry (`STRONGER` mutators): 992 mutants, 770 killed (77.62 %), floor 74 % in [`mutation-thresholds.json`](build/mutation/mutation-thresholds.json). 21 named critical mutants (grid snapping, two pieces per cut, self-intersection, the touches exclusion, minimum area, full plan lines) must each be generated and killed; all 21 are. Runs per release, not on PRs. Details: ADR-013 and ADR-017.
+PIT 1.30.2 on core geometry (`STRONGER` mutators): 1013 mutants, 786 killed (77.59 %), floor 74 % in [`mutation-thresholds.json`](build/mutation/mutation-thresholds.json). 21 named critical mutants (grid snapping, two pieces per cut, self-intersection, the touches exclusion, minimum area, full plan lines) must each be generated and killed; all 21 are. Runs per release, not on PRs. Details: ADR-013, ADR-017 and ADR-018.
 
 Corrections ledger: each rule in [`lint/rules/`](lint/rules) records one mistake an agent made, with a must-flag test. `lint/check.sh` runs them in `mise run verify`.
 
@@ -124,7 +124,7 @@ Corrections ledger: each rule in [`lint/rules/`](lint/rules) records one mistake
 
 ## Contract
 
-[`contracts/openapi.yaml`](contracts/openapi.yaml), version 0.4.1, also published as the [contract-v0.4.1](https://github.com/kristofsbe/parcel-service/releases/tag/contract-v0.4.1) release asset so other repos pin it by URL and sha256. The geometry rules follow parcel-editor's shared fixtures, vendored under `fixtures/parcel-editor/v0.1.2/` and pinned by sha256 in [`lint/fixtures-pin.sha256`](lint/fixtures-pin.sha256). Errors are `application/problem+json`; the OpenAPI page is served at `/swagger-ui/index.html`.
+[`contracts/openapi.yaml`](contracts/openapi.yaml), version 0.4.1, also published as the [contract-v0.4.1](https://github.com/kristofsbe/parcel-service/releases/tag/contract-v0.4.1) release asset so other repos pin it by URL and sha256. The geometry rules follow parcel-editor's shared fixtures, vendored under `fixtures/parcel-editor/v0.2.0/` and pinned by sha256 in [`lint/fixtures-pin.sha256`](lint/fixtures-pin.sha256). Errors are `application/problem+json`; the OpenAPI page is served at `/swagger-ui/index.html`.
 
 ## 8. Decisions and how this was built
 
@@ -149,6 +149,7 @@ Corrections ledger: each rule in [`lint/rules/`](lint/rules) records one mistake
 | 015 | Proof scenarios: api-flow, race, differential |
 | 016 | Release pipeline and proof pack |
 | 017 | API contract v0.4.0: polyline cut lines |
+| 018 | Shared fixtures 0.2.0 |
 
 How this was built: coding agents wrote the code against a written plan, claim and contract. A lead agent planned each step and ran one implementer subagent at a time; the larger PRs (database guard, REST API) also got a separate verifier subagent that wrote adversarial tests before merging. Every PR had to pass the same gates: `mise run verify`, `mise run proof --seed 1`, and the gate guard, which fails a PR that touches gate files (`.github/`, `lint/`, `proof/`, `build/`, ArchUnit rules, thresholds) without the `gate-change` label.
 

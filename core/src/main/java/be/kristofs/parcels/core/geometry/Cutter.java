@@ -2,6 +2,7 @@ package be.kristofs.parcels.core.geometry;
 
 import java.math.BigInteger;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -18,7 +19,7 @@ import org.locationtech.jts.geom.PrecisionModel;
 import org.locationtech.jts.operation.valid.IsValidOp;
 
 /**
- * Cuts a parent ring with lines, exactly as parcel-editor's fixtures v0.1.2 describe ({@code
+ * Cuts a parent ring with lines, exactly as parcel-editor's fixtures v0.2.0 describe ({@code
  * grid.json} {@code snapping}, {@code sharedEdgeRule}, {@code splitConservation}).
  *
  * <ol>
@@ -141,16 +142,19 @@ final class Cutter {
    * The cut checks after the coordinate checks, in checkOrder. Ends that stick out of the parcel
    * are ignored; between entry and exit the line must stay inside without touching the boundary.
    */
-  static LineCheck check(List<GridPoint> ring, Line line) {
-    List<GridPoint> pts = line.points();
-    int m = line.segments();
-    for (int s = 0; s < m; s++) {
-      if (pts.get(s).equals(pts.get(s + 1))) {
-        return refused(
-            SplitReason.CUT_DEGENERATE_LINE,
-            m == 1 ? "both endpoints are the same point" : "two consecutive positions are equal");
+  static LineCheck check(List<GridPoint> ring, Line given) {
+    // grid.json cutLine.repeatedPoints: consecutive repeats are dropped before the checks.
+    List<GridPoint> pts = new ArrayList<>(given.points().size());
+    for (GridPoint p : given.points()) {
+      if (pts.isEmpty() || !pts.get(pts.size() - 1).equals(p)) {
+        pts.add(p);
       }
     }
+    if (pts.size() < 2) {
+      return refused(SplitReason.CUT_DEGENERATE_LINE, "all points of the line are the same point");
+    }
+    Line line = new Line(pts);
+    int m = line.segments();
     if (!simple(pts)) {
       return refused(
           SplitReason.CUT_SELF_INTERSECTS, "the line crosses or touches itself, or its ends meet");
@@ -295,18 +299,32 @@ final class Cutter {
   }
 
   /**
-   * Two chords cut along the same stretch: some inside part of one is collinear with an inside part
-   * of the other and they overlap over a positive length.
+   * Two chords are the same (grid.json cutLine.splitPlan): the same inside part, from boundary
+   * point through the bend points to boundary point, ignoring direction and straight-through bend
+   * points. Chords that only share a stretch are not the same.
    */
   static boolean sameChord(Chord c1, Chord c2) {
-    for (Part p : c1.parts()) {
-      for (Part q : c2.parts()) {
-        if (overlapAlong(p, q)) {
-          return true;
-        }
+    List<RationalPoint> v1 = chordVertices(c1);
+    List<RationalPoint> v2 = chordVertices(c2);
+    if (v1.equals(v2)) {
+      return true;
+    }
+    Collections.reverse(v2);
+    return v1.equals(v2);
+  }
+
+  /** Entry, the bend points between entry and exit that are not straight-through, exit. */
+  private static List<RationalPoint> chordVertices(Chord c) {
+    List<GridPoint> pts = c.line().points();
+    List<RationalPoint> out = new ArrayList<>();
+    out.add(c.in());
+    for (int s = c.firstSegment() + 1; s <= c.lastSegment(); s++) {
+      if (Exact.orient(pts.get(s - 1), pts.get(s), pts.get(s + 1)) != 0) {
+        out.add(RationalPoint.of(pts.get(s)));
       }
     }
-    return false;
+    out.add(c.out());
+    return out;
   }
 
   private static boolean overlapAlong(Part p, Part q) {
@@ -559,7 +577,12 @@ final class Cutter {
     long sy = d.y() - c.y();
     long den = Exact.cross(rx, ry, sx, sy);
     if (den == 0) {
-      return; // parallel; collinear overlaps are refused before (plan-duplicate-line)
+      if (overlapAlong(p, q)) {
+        // A shared stretch: the ends of each part go on the other path, so it is one edge.
+        sharedEnds(q, p, k, paths, snapped);
+        sharedEnds(p, q, l, paths, snapped);
+      }
+      return;
     }
     Rational t = Rational.of(Exact.cross(c.x() - a.x(), c.y() - a.y(), sx, sy), den);
     Rational u = Rational.of(Exact.cross(c.x() - a.x(), c.y() - a.y(), rx, ry), den);
@@ -577,6 +600,24 @@ final class Cutter {
     GridPoint exactGrid = x.asGridPoint();
     if (!atChordEnd && (exactGrid == null || !bends.contains(exactGrid))) {
       inserted.add(s);
+    }
+  }
+
+  /** The ends of part {@code from} that lie on the collinear part {@code onto}, as stops on it. */
+  private static void sharedEnds(
+      Part from,
+      Part onto,
+      int path,
+      List<List<Stop>> paths,
+      Map<RationalPoint, GridPoint> snapped) {
+    for (Rational t : List.of(from.lo(), from.hi())) {
+      RationalPoint x = RationalPoint.along(from.a(), from.b(), t);
+      Rational u = x.parameterOn(onto.a(), onto.b());
+      if (u.compareTo(onto.lo()) >= 0 && u.compareTo(onto.hi()) <= 0) {
+        paths
+            .get(path)
+            .add(new Stop(u.plus(onto.seg()), snapped.computeIfAbsent(x, RationalPoint::snapped)));
+      }
     }
   }
 
