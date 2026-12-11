@@ -179,7 +179,8 @@ class RequestMappingTest {
     assertThat(RequestReader.splitPlan(json("{'lines':[" + max + "]}")).lines()).hasSize(32);
     String bent = "{'type':'LineString','coordinates':[[1,2],[3,4],[5,6]]}";
     assertThat(RequestReader.splitPlan(json("{'lines':[" + bent + "]}")).lines().get(0)).hasSize(3);
-    // Any count up to the reader's cap: core refuses fewer than 2 or more than 64 (cut-point-count).
+    // Any count up to the reader's cap: core refuses fewer than 2 or more than 64
+    // (cut-point-count).
     for (int count : List.of(0, 1, 65, RequestReader.MAX_READ_POSITIONS)) {
       String positions = String.join(",", java.util.Collections.nCopies(count, "[1,2]"));
       assertThat(
