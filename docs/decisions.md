@@ -73,3 +73,16 @@ Gotchas:
 - The PostGIS image already creates the extension in the default database; Flyway logs a harmless "already exists" warning.
 - PostgreSQL checks CHECK constraints in name order: a symmetric bowtie has zero area and fails `parcel_geom_has_area` before `parcel_geom_valid`.
 - AssertJ `assertThat(geometry)` binds to the raw `Comparable` overload and fails `-Werror` with an unchecked warning; cast to `Object` or assert on parts.
+
+## ADR-007 · API contract v0.2 (2026-12-11)
+
+Changes after the step-0 review, released as `contract-v0.2.0`. Supersedes the matching points of ADR-001.
+
+- Split: the shared-edge rule is part of the contract. Each cut/edge and cut/cut intersection is snapped to the 1 mm grid once and the same vertex goes into every affected ring (pieces and neighbours). The resulting active set is validated as a whole; piece areas sum exactly to the parent-with-inserted-vertices and stay within the shared fixtures' tolerance of the stored parent area; on any failure parent, pieces and neighbours roll back together. The retired parent's version is incremented.
+- Overlap applies to active parcels only. A retired parent overlaps its pieces by design.
+- WGS84 output must project and snap back to the same grid point, so a read-rename-save never moves a vertex. Decimals and tie rules come from parcel-editor's shared fixtures; until they are published the values in `core` are placeholders.
+- `If-Match`: exactly one strong tag `"<n>"`. `*`, weak, lists and malformed values give 400; missing gives 428; mismatch gives 412. A split compares with the parent's version.
+- Deleting a split piece or a retired parent is refused (409 `has-parent` / `has-children`). Chosen over keeping dangling ids in `childIds`: lineage never points at a missing parcel and the parent's version never changes on a child delete.
+- 400 vs 422: the request schema checks JSON shape only. Every geometric rule, including ring size, closure and holes, is a 422 reason code, so the editor always gets a code.
+- Overlap conflicts return only the polygonal part of the intersection, typed as Polygon or MultiPolygon.
+- Browser access through CORS (configurable origins; preflight allows `If-Match`; `ETag`, `Location`, `Content-Crs` exposed), chosen over a dev proxy because it can be tested in this repo.
