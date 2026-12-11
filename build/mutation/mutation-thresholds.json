@@ -153,6 +153,22 @@
       "mutator": "RemoveConditionalMutator_EQUAL_IF",
       "anchor": "if (alone instanceof SplitOutcome.Rejected rejected) {",
       "why": "same, other branch: a valid line is not refused"
+    },
+    {
+      "id": "cut-self-intersects",
+      "class": "be.kristofs.parcels.core.geometry.Cutter",
+      "method": "check",
+      "mutator": "RemoveConditionalMutator_EQUAL_ELSE",
+      "anchor": "if (!simple(pts)) {",
+      "why": "a polyline that crosses or touches itself, or is closed, is cut-self-intersects (ADR-017)"
+    },
+    {
+      "id": "cut-self-intersects-segments",
+      "class": "be.kristofs.parcels.core.geometry.Cutter",
+      "method": "simple",
+      "mutator": "RemoveConditionalMutator_EQUAL_ELSE",
+      "anchor": "if (Exact.segmentsIntersect(pts.get(s), pts.get(s + 1), pts.get(u), pts.get(u + 1))) {",
+      "why": "two non-adjacent segments of a cut line that share a point make it not simple"
     }
   ]
 }

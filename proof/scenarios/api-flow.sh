@@ -3,8 +3,8 @@
 # Scenario: api-flow. The built jar against PostGIS, driven over HTTP only (curl + jq), in
 # EPSG:3812 (?crs=EPSG:3812) on seeded synthetic coordinates: create a dataset, save parcel A, an
 # overlapping B is refused naming A, a neighbour C sharing an edge is accepted, a stale edit is
-# refused (412) and a missing If-Match too (428), then A is split by two lines, one ending on the
-# edge shared with C. The oracle is the database itself, read with psql in the container (not the
+# refused (412) and a missing If-Match too (428), then A is split by a stepped polyline (two bend
+# points inside A, ADR-017) and a straight line ending on the edge shared with C. The oracle is the database itself, read with psql in the container (not the
 # API): no two active parcels share interior, A is retired, the pieces cover A exactly and the
 # piece areas sum to A's area, C got the cut vertex. Every request and response is saved as
 # NN-<step>.http.txt in the output directory.
@@ -42,8 +42,9 @@ scenario() {
   # Seeded synthetic layout, all in integer millimetres (EPSG:3812, well inside the grid extent).
   # A = [x0, x0+w] x [y0, y0+h]; C = [x0+w, x0+w+wc] x [y0, y0+h] shares A's east edge.
   # B starts at A's centre (rounded down) and overlaps A's north-east quarter.
-  # Cut 1 is vertical at x0+cx through the whole of A; cut 2 is horizontal at y0+cy from west of A
-  # to a point on the shared edge, so C must get the vertex (x0+w, y0+cy).
+  # Cut 1 is a polyline: up at x0+cx from below A to y0+cy+h/4, east to x0+cx+w/4, up out of A
+  # (bend points inside A, all on the grid); cut 2 is horizontal at y0+cy from west of A to a point
+  # on the shared edge, so it crosses cut 1 once and C must get the vertex (x0+w, y0+cy).
   RNG_STATE=$(((SEED % 2147483648 + 2147483648) % 2147483648))
   rand x0 550000000 200000000
   rand y0 550000000 150000000
@@ -116,9 +117,11 @@ scenario() {
   check "write without If-Match: problem type precondition-required" body_is \
     '.type == "urn:parcel-service:problem:precondition-required"'
 
-  # 7. Split A by two crossing lines; the second ends on the edge shared with C.
+  # 7. Split A by a polyline and a line crossing it; the second ends on the edge shared with C.
+  local sx=$((x0 + cx)) sy=$((y0 + cy + h / 4)) ex=$((x0 + cx + w / 4))
   split_body=$(jq -nc \
-    --argjson l1 "[$(pos $((x0 + cx)) $((y0 - 5000))), $(pos $((x0 + cx)) $((y0 + h + 5000)))]" \
+    --argjson l1 "[$(pos "$sx" $((y0 - 5000))), $(pos "$sx" "$sy"), $(pos "$ex" "$sy"),
+                   $(pos "$ex" $((y0 + h + 5000)))]" \
     --argjson l2 "[$(pos $((x0 - 5000)) $((y0 + cy))), $(pos $((x0 + w)) $((y0 + cy)))]" \
     '{lines: [{type: "LineString", coordinates: $l1}, {type: "LineString", coordinates: $l2}]}')
   http 10-split-a POST "$base/datasets/$ds/parcels/$a/split?$crs" "$split_body" \

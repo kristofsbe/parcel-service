@@ -148,7 +148,7 @@ class CoreApiTest {
     LineString inside = line(650050, 670050, 650050, 670150);
     SplitReason reason =
         ((SplitOutcome.Rejected)
-                SplitPlanner.planInSet(set, "a", List.of(inside), GeometryRules.DEFAULT))
+                SplitPlanner.planInSet(set, "a", List.of(positions(inside)), GeometryRules.DEFAULT))
             .reason();
     assertEquals(SplitReason.PLAN_LINE_INVALID, reason.code());
     assertEquals(0, reason.lineIndex());
@@ -166,8 +166,50 @@ class CoreApiTest {
             .code());
     SplitOutcome ok =
         SplitPlanner.planInSet(
-            set, "a", List.of(line(650050, 669990, 650050, 670110)), GeometryRules.DEFAULT);
+            set,
+            "a",
+            List.of(positions(line(650050, 669990, 650050, 670110))),
+            GeometryRules.DEFAULT);
     assertEquals(2, ((SplitOutcome.Split) ok).pieces().size());
+  }
+
+  /**
+   * cut-point-count: fewer than 2 or more than 64 positions, counted before repeats are dropped;
+   * after non-integer-coordinate, before out-of-extent.
+   */
+  @Test
+  void planInSetCountsPositions() {
+    List<SetMember> set = List.of(new SetMember("a", square(650000, 670000, 100)));
+    Coordinate p = new Coordinate(649990, 670050);
+    Coordinate q = new Coordinate(650110, 670050);
+    List<Coordinate> repeated = new java.util.ArrayList<>();
+    for (int i = 0; i < 64; i++) {
+      repeated.add(p);
+    }
+    repeated.add(q);
+    for (List<Coordinate> line :
+        List.of(List.<Coordinate>of(), List.of(p), List.of(new Coordinate(1, 1)), repeated)) {
+      assertEquals(SplitReason.CUT_POINT_COUNT, lineReason(set, line), () -> "" + line);
+    }
+    assertEquals(
+        SplitReason.NON_INTEGER_COORDINATE,
+        lineReason(set, List.of(new Coordinate(649990.0005, 670050))));
+    assertEquals(
+        SplitReason.CUT_DEGENERATE_LINE, lineReason(set, repeated.subList(1, repeated.size())));
+    assertEquals(SplitReason.OUT_OF_EXTENT, lineReason(set, List.of(new Coordinate(1, 1), q)));
+  }
+
+  private static String lineReason(List<SetMember> set, List<Coordinate> line) {
+    SplitReason reason =
+        ((SplitOutcome.Rejected)
+                SplitPlanner.planInSet(set, "a", List.of(line), GeometryRules.DEFAULT))
+            .reason();
+    assertEquals(SplitReason.PLAN_LINE_INVALID, reason.code());
+    return String.valueOf(reason.lineReason());
+  }
+
+  private static List<Coordinate> positions(LineString line) {
+    return List.of(line.getCoordinates());
   }
 
   @Test

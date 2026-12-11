@@ -27,6 +27,9 @@ final class RequestReader {
   static final int MAX_DESCRIPTION = 2000;
   static final int MAX_LINES = 32;
 
+  /** Hard cap on the positions read per line (core refuses more than 64 as cut-point-count). */
+  static final int MAX_READ_POSITIONS = 10_000;
+
   /** PostgreSQL {@code numeric}: at most 131072 digits before and 16383 after the decimal point. */
   static final int MAX_NUMERIC_INTEGER_DIGITS = 131_072;
 
@@ -55,7 +58,10 @@ final class RequestReader {
     }
   }
 
-  /** {@code SplitPlan}: each line exactly two positions. */
+  /**
+   * {@code SplitPlan}: each line any number of positions up to {@value #MAX_READ_POSITIONS}; core
+   * refuses fewer than 2 or more than 64 as {@code cut-point-count} (contract v0.4.1).
+   */
   record SplitPlanInput(List<List<Position>> lines) {
     SplitPlanInput {
       lines = List.copyOf(lines);
@@ -119,13 +125,15 @@ final class RequestReader {
       JsonNode line = object(lines.get(l), where);
       constant(line, "type", "LineString", where);
       JsonNode coordinates = array(required(line, "coordinates", where), where + ".coordinates");
-      if (coordinates.size() != 2) {
-        throw ApiProblem.badRequest(where + ".coordinates must have exactly 2 positions");
+      if (coordinates.size() > MAX_READ_POSITIONS) {
+        throw ApiProblem.badRequest(
+            where + ".coordinates has more than " + MAX_READ_POSITIONS + " positions");
       }
-      out.add(
-          List.of(
-              position(coordinates.get(0), where + ".coordinates[0]"),
-              position(coordinates.get(1), where + ".coordinates[1]")));
+      List<Position> positions = new ArrayList<>();
+      for (int i = 0; i < coordinates.size(); i++) {
+        positions.add(position(coordinates.get(i), where + ".coordinates[" + i + "]"));
+      }
+      out.add(List.copyOf(positions));
     }
     return new SplitPlanInput(out);
   }

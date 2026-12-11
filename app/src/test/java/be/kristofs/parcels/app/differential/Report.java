@@ -157,6 +157,7 @@ final class Report {
     m.put("stSplitCompared", s.splitCompared);
     m.put("stSplitMaxDiffMm2", s.splitMaxDiffMm2);
     m.put("stSplitMaxDiffOverBound", s.splitMaxRatio);
+    m.put("polygonizeCompared", s.polygonizeCompared);
     m.put("disjointPairsChecked", s.pairsChecked);
     m.put("pairsOverlappingOnMetreDoublesOnly", s.pairsOverlappingInMetres);
     return m;

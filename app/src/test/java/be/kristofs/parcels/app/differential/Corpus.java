@@ -74,6 +74,19 @@ record Corpus(JsonNode results, String resultsSha256, Map<String, JsonNode> case
   }
 
   /**
+   * The service's own case files with polyline cuts (contract v0.4.0), not part of the pinned
+   * release: {@code fixtures/extra/cut.json} and {@code split-plan.json}, keyed {@code extra/...}.
+   * Their expected values are worked out by hand.
+   */
+  static Map<String, JsonNode> extra(Path root) {
+    Map<String, JsonNode> out = new LinkedHashMap<>();
+    for (String name : List.of("cut.json", "split-plan.json")) {
+      out.put("extra/" + name, JSON.readTree(read(root.resolve("fixtures/extra/" + name))));
+    }
+    return out;
+  }
+
+  /**
    * Pin integrity, no network: {@code results.json} and the tarball match {@code
    * lint/fixtures-pin.sha256}; {@code results.json} names this fixtures version and the sha256 of
    * every case file in the tarball; the committed {@code fixtures/} tree equals the tarball.

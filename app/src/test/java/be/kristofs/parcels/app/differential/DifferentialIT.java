@@ -25,8 +25,9 @@ import tools.jackson.databind.node.ObjectNode;
 /**
  * Client, server and database agree: parcel-geom's published {@code results.json} vs core (JTS) vs
  * PostGIS on validity, area and split, over every validate, cut, split-plan and neighbour-cut case
- * of the pinned fixture release (ADR-012). Writes {@code target/differential/differential.json} and
- * {@code differential.md}; fails on any disagreement not in {@link #ALLOWLIST}.
+ * of the pinned fixture release (ADR-012), plus the polyline cases of {@code fixtures/extra}
+ * against their hand-worked values (ADR-017). Writes {@code target/differential/differential.json}
+ * and {@code differential.md}; fails on any disagreement not in {@link #ALLOWLIST}.
  */
 class DifferentialIT {
 
@@ -86,7 +87,9 @@ class DifferentialIT {
   void clientServerAndDatabaseAgree() throws SQLException {
     Postgis pg = Objects.requireNonNull(postgis);
     Corpus c = Objects.requireNonNull(corpus);
-    Outcome o = new Differential(pg, ALLOWLIST).run(c.results(), c.cases());
+    Outcome o =
+        new Differential(pg, ALLOWLIST)
+            .run(c.results(), c.cases(), Corpus.extra(Corpus.repoRoot()));
     String version = pg.postgisVersion();
     Report.write(OUT, o, c, version, pg.serverVersion(), pg.mmExpression(), ALLOWLIST);
     System.out.println("differential: wrote " + OUT.toAbsolutePath());
@@ -105,7 +108,9 @@ class DifferentialIT {
             "split-plan.json",
             "neighbour-cut.json",
             "divide.json",
-            "roundtrip.json");
+            "roundtrip.json",
+            "extra/cut.json",
+            "extra/split-plan.json");
     counts.forEach((file, n) ->
         assertThat(n.compared() + n.skipped())
             .as("compared + skipped cases of %s", file)
@@ -117,9 +122,13 @@ class DifferentialIT {
             "split-plan.json",
             "neighbour-cut.json",
             "divide.json",
-            "roundtrip.json")
+            "roundtrip.json",
+            "extra/cut.json",
+            "extra/split-plan.json")
         .extracting(n -> n.compared() + "/" + n.skipped())
-        .containsExactly("31/0", "25/0", "16/0", "14/0", "0/10", "0/9");
+        .containsExactly("31/0", "25/0", "16/0", "14/0", "0/10", "0/9", "13/0", "3/0");
+    // Every accepted split was also compared with the JTS polygonize oracle.
+    assertThat(o.stats().polygonizeCompared).isEqualTo(o.stats().splitCompared);
 
     // Every allowlist entry still matches a disagreement.
     for (String key : ALLOWLIST.keySet()) {
@@ -156,7 +165,15 @@ class DifferentialIT {
             entry(bad, "neighbour-cut", "shared-vertical-edge-off-grid").path("neighbours").get(0);
     neighbour.put("changed", false);
 
-    Outcome o = new Differential(Objects.requireNonNull(postgis), ALLOWLIST).run(bad, c.cases());
+    Map<String, JsonNode> extra = Corpus.extra(Corpus.repoRoot());
+    JsonNode extraCut = Objects.requireNonNull(extra.get("extra/cut.json"));
+    ObjectNode bend = (ObjectNode) extraCase(extraCut, "polyline-bend-inside-square");
+    ((ArrayNode) bend.path("expected").path("pieceAreas2Mm2")).set(0, "7500000002");
+    ObjectNode closed = (ObjectNode) extraCase(extraCut, "polyline-closed");
+    ((ObjectNode) closed.path("expected")).put("reason", "cut-misses-parcel");
+
+    Outcome o =
+        new Differential(Objects.requireNonNull(postgis), ALLOWLIST).run(bad, c.cases(), extra);
     List<String> disagreements = Report.disagreements(o);
     System.out.println("differential (corrupted copy):\n  " + String.join("\n  ", disagreements));
 
@@ -176,12 +193,34 @@ class DifferentialIT {
             d.equals(
                 "neighbour-cut.json shared-vertical-edge-off-grid split: neighbour b changed:"
                     + " results.json false, core true"))
+        .anyMatch(d ->
+            d.startsWith(
+                "extra/cut.json polyline-bend-inside-square split: pieces: fixture 2 with doubled"
+                    + " areas [7500000002, 12500000000], core 2 with [7500000000, 12500000000]"))
+        .anyMatch(d ->
+            d.startsWith(
+                "extra/cut.json polyline-closed validity: fixture refused: cut-misses-parcel, core"
+                    + " refused: cut-self-intersects"))
+        .anyMatch(d ->
+            d.startsWith(
+                "extra/cut.json polyline-closed validity: PostGIS does not show cut-misses-parcel"))
         .allMatch(d ->
             d.startsWith("validate.json square-ccw ")
                 || d.startsWith("validate.json bowtie ")
                 || d.startsWith("split-plan.json two-crossing-lines ")
                 || d.startsWith("cut.json square-misses ")
-                || d.startsWith("neighbour-cut.json shared-vertical-edge-off-grid "));
+                || d.startsWith("neighbour-cut.json shared-vertical-edge-off-grid ")
+                || d.startsWith("extra/cut.json polyline-bend-inside-square ")
+                || d.startsWith("extra/cut.json polyline-closed "));
+  }
+
+  private static JsonNode extraCase(JsonNode doc, String id) {
+    for (JsonNode c : doc.path("cases").values()) {
+      if (c.path("id").asString().equals(id)) {
+        return c;
+      }
+    }
+    throw new IllegalArgumentException(id);
   }
 
   private static JsonNode entry(JsonNode results, String category, String id) {

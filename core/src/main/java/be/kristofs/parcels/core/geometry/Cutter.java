@@ -9,6 +9,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import org.locationtech.jts.geom.Coordinate;
 import org.locationtech.jts.geom.GeometryFactory;
@@ -21,10 +22,11 @@ import org.locationtech.jts.operation.valid.IsValidOp;
  * grid.json} {@code snapping}, {@code sharedEdgeRule}, {@code splitConservation}).
  *
  * <ol>
- *   <li>Each line on its own: its intersections with the boundary are computed exactly (rational
- *       parameters), and the stretches between them are classified inside or outside.
- *   <li>Every exact point where a cut meets the boundary or another cut is snapped once (per axis
- *       floor(v + 1/2)); points at existing vertices are used as they are.
+ *   <li>Each line (a polyline, contract v0.4.0) on its own: the intersections of its segments with
+ *       the boundary are computed exactly (rational parameters), and the stretches between them and
+ *       the bend points are classified inside or outside. Bend points are grid points.
+ *   <li>Every exact point where a cut segment meets the boundary or another cut is snapped once
+ *       (per axis floor(v + 1/2)); points at existing vertices are used as they are.
  *   <li>The snapped vertex goes into the parent edge and into every neighbour edge that contains
  *       the exact point strictly inside. A parent edge that gets a vertex is first conformed with
  *       every neighbour edge it partly shares: the end points of the shared part are inserted into
@@ -40,16 +42,59 @@ final class Cutter {
   /** Plain floating factory for exact checks on integer millimetre coordinates. */
   private static final GeometryFactory MM = new GeometryFactory(new PrecisionModel(), 0);
 
-  record Line(GridPoint a, GridPoint b) {}
+  /** A cut polyline: 2 or more grid positions (bend points between the two ends). */
+  record Line(List<GridPoint> points) {
+    Line {
+      points = List.copyOf(points);
+    }
 
-  /** The single inside stretch of a valid cut line, from parameter tIn to tOut along a-b. */
-  record Chord(Line line, Rational tIn, Rational tOut) {
+    int segments() {
+      return points.size() - 1;
+    }
+
+    /**
+     * The exact point at path parameter s in [0, segments]: segment floor(s) at local parameter s -
+     * floor(s) (the last segment for s = segments). For a straight line s is the parameter along
+     * it.
+     */
+    RationalPoint at(Rational s) {
+      int seg = Math.min(s.floor(), segments() - 1);
+      return RationalPoint.along(points.get(seg), points.get(seg + 1), s.minus(seg));
+    }
+  }
+
+  /** The inside part of one segment of a chord, from local parameter lo to hi along a-b. */
+  record Part(GridPoint a, GridPoint b, int seg, Rational lo, Rational hi) {}
+
+  /** The single inside stretch of a valid cut line, from path parameter sIn to sOut. */
+  record Chord(Line line, Rational sIn, Rational sOut) {
     RationalPoint in() {
-      return RationalPoint.along(line.a(), line.b(), tIn);
+      return line.at(sIn);
     }
 
     RationalPoint out() {
-      return RationalPoint.along(line.a(), line.b(), tOut);
+      return line.at(sOut);
+    }
+
+    /** First and last segment with an inside part. */
+    int firstSegment() {
+      return sIn.floor();
+    }
+
+    int lastSegment() {
+      return sOut.ceil() - 1;
+    }
+
+    /** The inside part of every segment between entry and exit, in order. */
+    List<Part> parts() {
+      List<Part> out = new ArrayList<>();
+      List<GridPoint> pts = line.points();
+      for (int s = firstSegment(); s <= lastSegment(); s++) {
+        Rational lo = s == firstSegment() ? sIn.minus(s) : Rational.ZERO;
+        Rational hi = s == lastSegment() ? sOut.minus(s) : Rational.ONE;
+        out.add(new Part(pts.get(s), pts.get(s + 1), s, lo, hi));
+      }
+      return out;
     }
   }
 
@@ -73,7 +118,8 @@ final class Cutter {
    *
    * @param pieces canonical rings, sorted
    * @param parent the parent ring with every inserted vertex (same start and direction)
-   * @param inserted snapped points the cuts added (boundary and crossings), sorted x then y
+   * @param inserted points the cuts added (boundary and crossings, not bend points), sorted x then
+   *     y
    * @param edgeInsertions per original parent edge index, the snapped points inserted into it
    * @param neighbours neighbour rings after insertion (input start and direction)
    * @param changed per neighbour, whether it got a vertex
@@ -91,27 +137,107 @@ final class Cutter {
 
   // ---- one line ------------------------------------------------------------------------------
 
-  /** The cut checks after the coordinate checks, in checkOrder. */
+  /**
+   * The cut checks after the coordinate checks, in checkOrder. Ends that stick out of the parcel
+   * are ignored; between entry and exit the line must stay inside without touching the boundary.
+   */
   static LineCheck check(List<GridPoint> ring, Line line) {
-    GridPoint a = line.a();
-    GridPoint b = line.b();
-    if (a.equals(b)) {
-      return refused(SplitReason.CUT_DEGENERATE_LINE, "both endpoints are the same point");
+    List<GridPoint> pts = line.points();
+    int m = line.segments();
+    for (int s = 0; s < m; s++) {
+      if (pts.get(s).equals(pts.get(s + 1))) {
+        return refused(
+            SplitReason.CUT_DEGENERATE_LINE,
+            m == 1 ? "both endpoints are the same point" : "two consecutive positions are equal");
+      }
     }
-    if (Exact.strictlyInside(a, ring) || Exact.strictlyInside(b, ring)) {
+    if (!simple(pts)) {
+      return refused(
+          SplitReason.CUT_SELF_INTERSECTS, "the line crosses or touches itself, or its ends meet");
+    }
+    if (Exact.strictlyInside(pts.get(0), ring) || Exact.strictlyInside(pts.get(m), ring)) {
       return refused(
           SplitReason.CUT_ENDPOINT_INSIDE,
           "a cut endpoint lies inside the parcel; endpoints must be outside or on the boundary");
     }
     int n = ring.size();
-    for (int i = 0; i < n; i++) {
-      if (Exact.collinearOverlap(a, b, ring.get(i), ring.get((i + 1) % n))) {
-        return refused(SplitReason.CUT_ALONG_EDGE, "the line runs along a boundary edge");
+    for (int s = 0; s < m; s++) {
+      for (int i = 0; i < n; i++) {
+        if (Exact.collinearOverlap(
+            pts.get(s), pts.get(s + 1), ring.get(i), ring.get((i + 1) % n))) {
+          return refused(SplitReason.CUT_ALONG_EDGE, "the line runs along a boundary edge");
+        }
       }
     }
-    TreeSet<Rational> stops = new TreeSet<>();
-    stops.add(Rational.ZERO);
-    stops.add(Rational.ONE);
+    // Path parameters of every boundary contact and every position; true when on the boundary.
+    TreeMap<Rational, Boolean> stops = new TreeMap<>();
+    for (int s = 0; s <= m; s++) {
+      stops.put(Rational.of(s, 1), Exact.onRing(pts.get(s), ring));
+    }
+    for (int s = 0; s < m; s++) {
+      GridPoint a = pts.get(s);
+      GridPoint b = pts.get(s + 1);
+      for (Rational t : contacts(ring, a, b)) {
+        stops.put(t.plus(s), Boolean.TRUE);
+      }
+    }
+    // Inside stretches between stops (each within one segment); a run of them ends where the line
+    // leaves or touches the boundary. One run is the chord. Runs are also counted per segment: one
+    // straight segment inside twice is more than two pieces, otherwise the line re-enters.
+    List<Map.Entry<Rational, Boolean>> ts = new ArrayList<>(stops.entrySet());
+    Rational sIn = null;
+    Rational sOut = null;
+    int inside = 0;
+    boolean previousInside = false;
+    boolean segmentInsideTwice = false;
+    int segment = -1;
+    int segmentRuns = 0;
+    boolean previousInSegment = false;
+    for (int k = 0; k + 1 < ts.size(); k++) {
+      Rational lo = ts.get(k).getKey();
+      Rational hi = ts.get(k + 1).getKey();
+      boolean in = Exact.insideByCrossing(line.at(lo.midpoint(hi)), ring);
+      boolean atBoundary = ts.get(k).getValue();
+      if (lo.floor() != segment) {
+        segment = lo.floor();
+        segmentRuns = 0;
+        previousInSegment = false;
+      }
+      if (in && (!previousInSegment || atBoundary)) {
+        segmentRuns++;
+        segmentInsideTwice |= segmentRuns > 1;
+      }
+      if (in && (!previousInside || atBoundary)) {
+        inside++;
+        sIn = lo;
+      }
+      if (in) {
+        sOut = hi;
+      }
+      previousInside = in;
+      previousInSegment = in;
+    }
+    if (inside == 0 || sIn == null || sOut == null) {
+      return refused(SplitReason.CUT_MISSES_PARCEL, "the line does not pass through the parcel");
+    }
+    if (inside > 1) {
+      return segmentInsideTwice
+          ? refused(
+              SplitReason.CUT_MORE_THAN_TWO_PIECES,
+              "a straight part of the line passes through the parcel more than once; one line"
+                  + " must give two pieces")
+          : refused(
+              SplitReason.CUT_REENTERS_PARCEL,
+              "the line leaves the parcel and comes back, or touches its boundary, between entry"
+                  + " and exit");
+    }
+    return new LineOk(new Chord(line, sIn, sOut));
+  }
+
+  /** Parameters along a-b of every point where the segment meets the ring, ends excluded. */
+  private static List<Rational> contacts(List<GridPoint> ring, GridPoint a, GridPoint b) {
+    List<Rational> out = new ArrayList<>();
+    int n = ring.size();
     for (int i = 0; i < n; i++) {
       GridPoint e1 = ring.get(i);
       GridPoint e2 = ring.get((i + 1) % n);
@@ -123,38 +249,43 @@ final class Cutter {
       int o3 = Exact.orient(e1, e2, a);
       int o4 = Exact.orient(e1, e2, b);
       if (o1 == 0 && Exact.onClosedSegment(e1, a, b)) {
-        stops.add(parameter(a, b, e1));
+        out.add(parameter(a, b, e1));
       }
       if (o2 == 0 && Exact.onClosedSegment(e2, a, b)) {
-        stops.add(parameter(a, b, e2));
+        out.add(parameter(a, b, e2));
       }
       if (o1 * o2 < 0 && o3 * o4 < 0) {
         long num = Exact.cross(e1.x() - a.x(), e1.y() - a.y(), e2.x() - e1.x(), e2.y() - e1.y());
         long den = Exact.cross(b.x() - a.x(), b.y() - a.y(), e2.x() - e1.x(), e2.y() - e1.y());
-        stops.add(Rational.of(num, den));
+        out.add(Rational.of(num, den));
       }
     }
-    List<Rational> ts = new ArrayList<>(stops);
-    Rational tIn = null;
-    Rational tOut = null;
-    int inside = 0;
-    for (int k = 0; k + 1 < ts.size(); k++) {
-      RationalPoint mid = RationalPoint.along(a, b, ts.get(k).midpoint(ts.get(k + 1)));
-      if (Exact.insideByCrossing(mid, ring)) {
-        inside++;
-        tIn = ts.get(k);
-        tOut = ts.get(k + 1);
+    return out;
+  }
+
+  /**
+   * An open polyline (no consecutive repeats) is simple: no two adjacent segments fold back onto
+   * each other, and no two other segments share a point, so the ends do not meet either.
+   */
+  static boolean simple(List<GridPoint> pts) {
+    int m = pts.size() - 1;
+    for (int s = 0; s + 1 < m; s++) {
+      GridPoint p = pts.get(s);
+      GridPoint q = pts.get(s + 1);
+      GridPoint r = pts.get(s + 2);
+      if (Exact.orient(p, q, r) == 0
+          && Exact.dot(p.x() - q.x(), p.y() - q.y(), r.x() - q.x(), r.y() - q.y()) > 0) {
+        return false;
       }
     }
-    if (inside == 0 || tIn == null || tOut == null) {
-      return refused(SplitReason.CUT_MISSES_PARCEL, "the line does not pass through the parcel");
+    for (int s = 0; s < m; s++) {
+      for (int u = s + 2; u < m; u++) {
+        if (Exact.segmentsIntersect(pts.get(s), pts.get(s + 1), pts.get(u), pts.get(u + 1))) {
+          return false;
+        }
+      }
     }
-    if (inside > 1) {
-      return refused(
-          SplitReason.CUT_MORE_THAN_TWO_PIECES,
-          "the line passes through the parcel " + inside + " times; one line must give two pieces");
-    }
-    return new LineOk(new Chord(line, tIn, tOut));
+    return true;
   }
 
   private static Rational parameter(GridPoint a, GridPoint b, GridPoint p) {
@@ -163,17 +294,31 @@ final class Cutter {
     return Rational.of(Exact.dot(p.x() - a.x(), p.y() - a.y(), dx, dy), Exact.dot(dx, dy, dx, dy));
   }
 
-  /** Two chords cut along the same stretch: collinear and overlapping over a positive length. */
+  /**
+   * Two chords cut along the same stretch: some inside part of one is collinear with an inside part
+   * of the other and they overlap over a positive length.
+   */
   static boolean sameChord(Chord c1, Chord c2) {
-    GridPoint a = c1.line().a();
-    GridPoint b = c1.line().b();
-    if (Exact.orient(a, b, c2.line().a()) != 0 || Exact.orient(a, b, c2.line().b()) != 0) {
+    for (Part p : c1.parts()) {
+      for (Part q : c2.parts()) {
+        if (overlapAlong(p, q)) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  private static boolean overlapAlong(Part p, Part q) {
+    GridPoint a = p.a();
+    GridPoint b = p.b();
+    if (Exact.orient(a, b, q.a()) != 0 || Exact.orient(a, b, q.b()) != 0) {
       return false;
     }
-    Rational u1 = c2.in().parameterOn(a, b);
-    Rational u2 = c2.out().parameterOn(a, b);
-    Rational lo = max(c1.tIn(), min(u1, u2));
-    Rational hi = min(c1.tOut(), max(u1, u2));
+    Rational u1 = RationalPoint.along(q.a(), q.b(), q.lo()).parameterOn(a, b);
+    Rational u2 = RationalPoint.along(q.a(), q.b(), q.hi()).parameterOn(a, b);
+    Rational lo = max(p.lo(), min(u1, u2));
+    Rational hi = min(p.hi(), max(u1, u2));
     return lo.compareTo(hi) < 0;
   }
 
@@ -192,15 +337,30 @@ final class Cutter {
       Chord c = chords.get(k);
       RationalPoint in = c.in();
       RationalPoint out = c.out();
-      paths.get(k).add(new Stop(c.tIn(), snapped.computeIfAbsent(in, RationalPoint::snapped)));
-      paths.get(k).add(new Stop(c.tOut(), snapped.computeIfAbsent(out, RationalPoint::snapped)));
+      paths.get(k).add(new Stop(c.sIn(), snapped.computeIfAbsent(in, RationalPoint::snapped)));
+      paths.get(k).add(new Stop(c.sOut(), snapped.computeIfAbsent(out, RationalPoint::snapped)));
+      // Bend points between entry and exit are grid points: used as they are.
+      for (int s = c.firstSegment() + 1; s <= c.lastSegment(); s++) {
+        paths.get(k).add(new Stop(Rational.of(s, 1), c.line().points().get(s)));
+      }
       boundaryPoints.add(in);
       boundaryPoints.add(out);
     }
     Set<GridPoint> inserted = new TreeSet<>(GridPoint.LEXICOGRAPHIC);
+    // Bend points are input positions, not computed: an exact point at one goes into the rings but
+    // is not listed as inserted.
+    Set<GridPoint> bends = new HashSet<>();
+    for (Chord c : chords) {
+      List<GridPoint> pts = c.line().points();
+      bends.addAll(pts.subList(1, pts.size() - 1));
+    }
     for (int k = 0; k < chords.size(); k++) {
       for (int l = k + 1; l < chords.size(); l++) {
-        crossing(chords.get(k), chords.get(l), k, l, paths, snapped, inserted);
+        for (Part p : chords.get(k).parts()) {
+          for (Part q : chords.get(l).parts()) {
+            crossing(chords.get(k), p, q, k, l, paths, snapped, inserted, bends);
+          }
+        }
       }
     }
 
@@ -225,7 +385,9 @@ final class Cutter {
           parentStops.get(i).add(new Stop(e.parameterOn(p, q), s));
           edgeGotVertex[i] = true;
           edgeInsertions.computeIfAbsent(i, key -> new ArrayList<>()).add(s);
-          inserted.add(s);
+          if (exactGrid == null || !bends.contains(exactGrid)) {
+            inserted.add(s);
+          }
         }
       }
       for (int m = 0; m < neighbours.size(); m++) {
@@ -277,7 +439,7 @@ final class Cutter {
       changed.add(updated.size() != neighbours.get(m).size());
     }
 
-    // Cut paths: entry, crossings, exit, in order along each line, snapped.
+    // Cut paths: entry, bend points, crossings, exit, in order along each line, snapped.
     Map<Key, Boolean> edges = new LinkedHashMap<>(); // value: true for a parent boundary edge
     int pn = parent.size();
     for (int i = 0; i < pn; i++) {
@@ -376,41 +538,44 @@ final class Cutter {
         pieces, parent, List.copyOf(inserted), edgeInsertions, newNeighbours, List.copyOf(changed));
   }
 
-  /** Records the crossing of two chords (if inside both) on both paths. */
+  /** Records the crossing of two chord parts (if inside both) on both paths. */
   private static void crossing(
       Chord c1,
-      Chord c2,
+      Part p,
+      Part q,
       int k,
       int l,
       List<List<Stop>> paths,
       Map<RationalPoint, GridPoint> snapped,
-      Set<GridPoint> inserted) {
-    GridPoint a = c1.line().a();
-    GridPoint b = c1.line().b();
-    GridPoint c = c2.line().a();
-    GridPoint d = c2.line().b();
+      Set<GridPoint> inserted,
+      Set<GridPoint> bends) {
+    GridPoint a = p.a();
+    GridPoint b = p.b();
+    GridPoint c = q.a();
+    GridPoint d = q.b();
     long rx = b.x() - a.x();
     long ry = b.y() - a.y();
     long sx = d.x() - c.x();
     long sy = d.y() - c.y();
     long den = Exact.cross(rx, ry, sx, sy);
     if (den == 0) {
-      return; // parallel; collinear duplicates are refused before
+      return; // parallel; collinear overlaps are refused before (plan-duplicate-line)
     }
     Rational t = Rational.of(Exact.cross(c.x() - a.x(), c.y() - a.y(), sx, sy), den);
     Rational u = Rational.of(Exact.cross(c.x() - a.x(), c.y() - a.y(), rx, ry), den);
-    if (t.compareTo(c1.tIn()) < 0
-        || t.compareTo(c1.tOut()) > 0
-        || u.compareTo(c2.tIn()) < 0
-        || u.compareTo(c2.tOut()) > 0) {
+    if (t.compareTo(p.lo()) < 0
+        || t.compareTo(p.hi()) > 0
+        || u.compareTo(q.lo()) < 0
+        || u.compareTo(q.hi()) > 0) {
       return;
     }
     RationalPoint x = RationalPoint.along(a, b, t);
     GridPoint s = snapped.computeIfAbsent(x, RationalPoint::snapped);
-    paths.get(k).add(new Stop(t, s));
-    paths.get(l).add(new Stop(u, s));
+    paths.get(k).add(new Stop(t.plus(p.seg()), s));
+    paths.get(l).add(new Stop(u.plus(q.seg()), s));
     boolean atChordEnd = x.equals(c1.in()) || x.equals(c1.out());
-    if (!atChordEnd) {
+    GridPoint exactGrid = x.asGridPoint();
+    if (!atChordEnd && (exactGrid == null || !bends.contains(exactGrid))) {
       inserted.add(s);
     }
   }
