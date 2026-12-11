@@ -156,7 +156,7 @@ public final class PolygonValidator {
 
   /**
    * Rings as parsed from GeoJSON (shell first, then holes), in EPSG:3812 metres: the parse checks,
-   * then an explicit snap to the grid, then {@link #validate}.
+   * then {@link #validate}. Nothing is snapped here.
    */
   public static Validation validateInput(List<Coordinate[]> rings, GeometryRules rules) {
     if (rings.isEmpty()) {
@@ -186,12 +186,15 @@ public final class PolygonValidator {
           "the polygon has " + (rings.size() - 1) + " hole(s); parcels have one ring",
           rings.get(1)[0]);
     }
-    Coordinate[] snapped = new Coordinate[rings.get(0).length];
-    for (int i = 0; i < snapped.length; i++) {
-      Coordinate c = rings.get(0)[i];
-      snapped[i] = new Coordinate(CanonicalGrid.snap(c.x), CanonicalGrid.snap(c.y));
+    return validate(CanonicalGrid.FACTORY.createPolygon(copy(rings.get(0))), rules);
+  }
+
+  private static Coordinate[] copy(Coordinate[] ring) {
+    Coordinate[] out = new Coordinate[ring.length];
+    for (int i = 0; i < ring.length; i++) {
+      out[i] = new Coordinate(ring[i].x, ring[i].y);
     }
-    return validate(CanonicalGrid.FACTORY.createPolygon(snapped), rules);
+    return out;
   }
 
   private static int distinctConsecutive(List<Coordinate> ring) {

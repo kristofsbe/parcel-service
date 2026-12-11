@@ -74,8 +74,9 @@ class ValidatorPropertyTest {
   }
 
   /**
-   * Off-grid input through validateInput: valid output is on the grid and equals validating the
-   * explicitly snapped polygon; the snapped polygon is a fixed point of snapping.
+   * Off-grid input: validateInput refuses it with non-integer-coordinate (or agrees with validate
+   * when it happens to be on the grid); snapping lands on the grid and is idempotent; a valid
+   * snapped polygon is on the grid and at least the minimum area.
    */
   @ParameterizedTest(name = "seed {0}")
   @MethodSource("be.kristofs.parcels.core.geometry.PropertySupport#seeds")
@@ -95,9 +96,17 @@ class ValidatorPropertyTest {
       Validation viaInput =
           PolygonValidator.validateInput(
               List.<Coordinate[]>of(raw.getExteriorRing().getCoordinates()), rules);
+      if (CanonicalGrid.isOnGrid(raw)) {
+        c.check(
+            viaInput.equals(PolygonValidator.validate(raw, rules)), "on-grid input as validate");
+      } else {
+        c.check(
+            viaInput instanceof Validation.Invalid inv
+                && inv.reasons().get(0).code().equals(GeometryReason.NON_INTEGER_COORDINATE),
+            "off-grid input refused, not snapped");
+      }
       Validation viaSnap = PolygonValidator.validate(snapped, rules);
-      c.check(viaInput.equals(viaSnap), "validateInput = validate(snap(input))");
-      if (viaInput instanceof Validation.Valid ok) {
+      if (viaSnap instanceof Validation.Valid ok) {
         valid++;
         c.check(CanonicalGrid.isOnGrid(ok.polygon().polygon()), "valid output on the grid");
         c.check(ok.polygon().areaM2() >= rules.minAreaM2(), "at least the minimum area");

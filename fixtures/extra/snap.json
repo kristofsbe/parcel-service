@@ -1,7 +1,7 @@
 {
   "version": "0.1.0",
   "category": "snap",
-  "note": "parcel-service only: explicit snapping of API input (EPSG:3812 metres) before validation (ADR-001). Rings in mm; the API sees mm / 1000 (650000000.4 mm = 650000.0004 m, which lands on 650000.000 m). Ties are avoided on purpose: a metre value like x.0005 is not exact in binary.",
+  "note": "parcel-service only: explicit snapping with CanonicalGrid.snap (Math.round(m * 1000) / 1000, the fixtures' toGrid rounding used for WGS84 input). EPSG:3812 input off the grid is refused, not snapped (ADR-008). Rings in mm; the API sees mm / 1000 (650000000.4 mm = 650000.0004 m, which lands on 650000.000 m). Ties are avoided on purpose: a metre value like x.0005 is not exact in binary.",
   "cases": [
     {
       "id": "sub-millimetre-input-lands-on-grid",
@@ -10,7 +10,7 @@
       "expected": {
         "snappedRing": [[650000000, 670000000], [650100000, 670000001], [650100000, 670100000], [650000000, 670100000], [650000000, 670000000]],
         "unsnappedReason": "non-integer-coordinate",
-        "ok": true
+        "snappedOk": true
       }
     },
     {
@@ -20,8 +20,8 @@
       "expected": {
         "snappedRing": [[650000000, 670000000], [650100000, 670000000], [650050000, 670000000], [650000000, 670000000]],
         "unsnappedReason": "non-integer-coordinate",
-        "ok": false,
-        "reason": "zero-area"
+        "snappedOk": false,
+        "snappedReason": "zero-area"
       }
     }
   ]

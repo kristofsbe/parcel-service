@@ -66,10 +66,14 @@ class CoreApiTest {
     assertEquals(
         GeometryReason.NON_INTEGER_COORDINATE,
         code(PolygonValidator.validate(raw, GeometryRules.DEFAULT)));
+    assertEquals(
+        GeometryReason.NON_INTEGER_COORDINATE,
+        code(
+            PolygonValidator.validateInput(
+                List.<Coordinate[]>of(raw.getExteriorRing().getCoordinates()),
+                GeometryRules.DEFAULT)));
     assertInstanceOf(
-        Validation.Valid.class,
-        PolygonValidator.validateInput(
-            List.<Coordinate[]>of(raw.getExteriorRing().getCoordinates()), GeometryRules.DEFAULT));
+        Validation.Valid.class, PolygonValidator.validate(snapped, GeometryRules.DEFAULT));
   }
 
   @Test

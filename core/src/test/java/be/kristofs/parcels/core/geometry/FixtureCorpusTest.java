@@ -396,12 +396,14 @@ class FixtureCorpusTest {
     assertEquals(mmPoints(arr(req(expected, "snappedRing"))), closedMm(snapped), "snapped ring");
     Validation direct = PolygonValidator.validateRing(ring);
     assertReason(direct, (String) req(expected, "unsnappedReason"));
-    Validation viaInput =
-        PolygonValidator.validateInput(List.<Coordinate[]>of(closed), GeometryRules.DEFAULT);
-    if ((Boolean) req(expected, "ok")) {
-      assertValid(viaInput);
+    assertReason(
+        PolygonValidator.validateInput(List.<Coordinate[]>of(closed), GeometryRules.DEFAULT),
+        (String) req(expected, "unsnappedReason"));
+    Validation viaSnap = PolygonValidator.validate(snapped, GeometryRules.DEFAULT);
+    if ((Boolean) req(expected, "snappedOk")) {
+      assertValid(viaSnap);
     } else {
-      assertReason(viaInput, (String) req(expected, "reason"));
+      assertReason(viaSnap, (String) req(expected, "snappedReason"));
     }
   }
 
