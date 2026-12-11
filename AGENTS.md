@@ -4,6 +4,7 @@ Backend for parcel-editor: parcels as GeoJSON over REST, stored in PostGIS. Clai
 
 - `mise install` once, then `mise run verify` (lint ledger, gitleaks, actionlint, zizmor, shellcheck, Maven build with Error Prone, NullAway, Spotless, ArchUnit).
 - `mise run proof [scenario] [--seed N]` writes `proof/out/<sha>/<scenario>/<seed>/summary.json`.
+- `mise run mutation`: PIT on core geometry, then the critical-mutant list and kill-ratio floor in `build/mutation/mutation-thresholds.json` (ADR-013). Report: `core/target/pit-reports/`.
 - Done = `verify` green and the proof output of the touched scenarios attached to the PR.
 - Stop when: the same check fails 3 times with no new hypothesis, or the next step needs a credential, a deploy or a new dependency without an ADR in `docs/decisions.md`. Write the question down.
 - If you were corrected, add a rule (`lint/rules/`) or a test, not a sentence here.

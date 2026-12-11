@@ -154,4 +154,73 @@
       </plugin>
     </plugins>
   </build>
+
+  <profiles>
+    <!--
+      Mutation testing (docs/decisions.md, ADR-013). Core only: `mise run mutation` runs
+      `./mvnw -pl core -P mutation verify`, then build/mutation/check.sh on the XML report.
+      Scope: the validator, overlap, cut and split logic in core.geometry and the exact helpers they
+      use. Property tests get a fixed extra seed so a run is reproducible. Report (HTML and
+      mutations.xml) at the stable path core/target/pit-reports/.
+    -->
+    <profile>
+      <id>mutation</id>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>org.pitest</groupId>
+            <artifactId>pitest-maven</artifactId>
+            <version>1.30.2</version>
+            <dependencies>
+              <dependency>
+                <groupId>org.pitest</groupId>
+                <artifactId>pitest-junit5-plugin</artifactId>
+                <version>1.2.3</version>
+              </dependency>
+            </dependencies>
+            <configuration>
+              <targetClasses>
+                <param>be.kristofs.parcels.core.geometry.PolygonValidator*</param>
+                <param>be.kristofs.parcels.core.geometry.SplitPlanner*</param>
+                <param>be.kristofs.parcels.core.geometry.Cutter*</param>
+                <param>be.kristofs.parcels.core.geometry.Exact*</param>
+                <param>be.kristofs.parcels.core.geometry.Overlap*</param>
+                <param>be.kristofs.parcels.core.geometry.CanonicalGrid*</param>
+                <param>be.kristofs.parcels.core.geometry.ActiveSet*</param>
+                <param>be.kristofs.parcels.core.geometry.GridPoint*</param>
+                <param>be.kristofs.parcels.core.geometry.Rational*</param>
+              </targetClasses>
+              <targetTests>
+                <param>be.kristofs.parcels.core.*</param>
+              </targetTests>
+              <mutators>
+                <mutator>STRONGER</mutator>
+              </mutators>
+              <threads>4</threads>
+              <timestampedReports>false</timestampedReports>
+              <outputFormats>
+                <outputFormat>XML</outputFormat>
+                <outputFormat>HTML</outputFormat>
+              </outputFormats>
+              <jvmArgs>
+                <jvmArg>-Dfixtures.dir=${project.basedir}/../fixtures</jvmArg>
+              </jvmArgs>
+              <environmentVariables>
+                <PROPERTY_SEED>20261211</PROPERTY_SEED>
+              </environmentVariables>
+            </configuration>
+            <executions>
+              <execution>
+                <id>mutation</id>
+                <phase>verify</phase>
+                <goals>
+                  <goal>mutationCoverage</goal>
+                </goals>
+              </execution>
+            </executions>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+  </profiles>
 </project>
