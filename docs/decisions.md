@@ -192,3 +192,59 @@ Invariant: no two active parcels in a dataset share interior area (`ST_Intersect
 ## ADR-009 · Proof runner: no wall-clock ordering in the verdict (2026-12-11)
 
 A CI run of the runner self-test went red twice in one second with "summary timestamps are not from this run" on scenarios that were fresh. The verdict required `startedAt >= run start` and `finishedAt >= startedAt`, which assumes a monotonic wall clock; a CI VM clock can step backwards. Freshness is already proven by the unique run id in every summary and by deleting all output for the sha and seed before the run (ADR-006), so the ordering check is dropped. Summaries must still carry both timestamps.
+
+## ADR-010 · REST API on contract v0.3.0 (2026-12-11)
+
+Controllers in `app/.../api`, response DTOs as records in `api.dto`, a hand-written GeoJSON mapper (`GeoMapper`), Proj4J at the edge, the split as one locked unit of work (`ParcelSplitService`). JPA entities and JTS types stay out of the DTOs and controller signatures (ArchUnit `API_DTOS_ARE_PLAIN`, `CONTROLLER_SIGNATURES_ARE_PLAIN`, each with a canary fixture).
+
+Dependencies (latest on Maven Central, checked 2026-12-11; `dependency:tree` shows no Jackson 2 artifact except `jackson-annotations`, which Jackson 3 itself uses):
+
+| Artifact | Version | Scope | Why |
+|---|---|---|---|
+| `org.locationtech.proj4j:proj4j` + `proj4j-epsg` | 1.5.0 | runtime | WGS84 ↔ EPSG:3812 at the API edge (plan). `EPSG:4326` comes from proj4j-epsg. |
+| `org.springdoc:springdoc-openapi-starter-webmvc-ui` | 3.2.1 | runtime | OpenAPI page (`/v3/api-docs`, `/swagger-ui/index.html`). Built against Boot 4.2.0; swagger-core 3.0.0 is on Jackson 3. |
+| `com.networknt:json-schema-validator` | 3.0.9 | test | Contract test. JSON Schema 2020-12 with format assertions, on Jackson 3 (`tools.jackson`, `jackson-dataformat-yaml` 3); no exception to lint rule 001 needed. |
+
+Requests:
+
+- Bodies are read as a JSON tree (floats as `BigDecimal`, duplicate keys and trailing content refused) into request records (`RequestReader`). Only the JSON shape of the request schemas is checked there: 400 `bad-request`. Every geometric rule is a 422.
+- Order per request: `crs` and `If-Match` (400, 428), path ids (a non-UUID id is 404: it names no resource, and GET operations declare no 400), the body (400), geometry (422), then the write under the lock (404, 409, 412, 422 `overlap`). Split checks retired before the version (task order); replace and delete keep ADR-005's order (version first). A delete never returns `retired`: a retired parent always has children, so it is `has-children`.
+- `If-Match`: exactly one header line holding one strong tag `"<n>"` (`^"[1-9][0-9]*"$`, surrounding whitespace ignored). Missing: 428. `*`, `W/"n"`, lists, unquoted, `"0"`, leading zeros, a second header line: 400. A well-formed tag larger than a `long` matches no version: 412.
+- Geometry: the fixtures' parse checks run on the positions as sent (`geojson-invalid`: no ring, fewer than 4 positions, non-finite such as `1e400`; `not-closed`; `holes-not-supported`), then `PolygonValidator.validateInput` on the grid. EPSG:3812 values are checked as decimals (more than 3 decimals is `non-integer-coordinate`); a value off the grid whose nearest double is a grid point (`650000.0000000000000001`) is passed on as the next double up, so core still reports it at its place in check order. WGS84 is projected and rounded (`toGrid`); a position Proj4J cannot project becomes (0, 0), which is `out-of-extent`. Cut-line coordinates off the grid become NaN, which core reports as `plan-line-invalid` / `non-integer-coordinate`. Reason positions and overlap geometry are returned in the request CRS.
+- Output: EPSG:3812 with at most 3 decimals, WGS84 with 9 (`new BigDecimal(double).setScale(9, HALF_UP)`), both written without exponent; rings as stored (canonical). `areaM2` is exact: twice the area in mm² over 2,000,000. Lists and `childIds` are in PostgreSQL's uuid order (the text order), not Java's signed `UUID.compareTo`.
+
+Error mapping (`type` = `urn:parcel-service:problem:<slug>`, body `application/problem+json`):
+
+| Cause | Status | Slug | Extra |
+|---|---|---|---|
+| JSON shape, unknown `crs` or `status`, malformed `If-Match` | 400 | `bad-request` | |
+| Dataset or parcel missing, id not a UUID | 404 | `not-found` | |
+| Change of a retired parcel (replace, split) | 409 | `retired` | |
+| Delete of a split parent / piece | 409 | `has-children` / `has-parent` | |
+| `If-Match` not the current version | 412 | `stale` | `currentVersion` |
+| `If-Match` missing | 428 | `precondition-required` | |
+| Geometry rule | 422 | `invalid-geometry` | one `reasons` entry, fixture code |
+| Overlap (create, replace, split's final check) | 422 | `overlap` | `conflicts` (polygonal part, request CRS) |
+| Split refused | 422 | `invalid-split` | one `reasons` entry with `lineIndex`, `lineReason` |
+| Framework errors (405, 415, unknown path) | as is | `bad-request` / `not-found` | |
+
+Split (`POST .../split`), one `inDatasetLock` transaction:
+
+1. Load the parent: missing 404, retired 409; its version must equal `If-Match` (412).
+2. Load the active parcels; the neighbour candidates are those whose envelope meets the parent's envelope grown by 1 mm. Nothing outside can take part: a neighbour gets a vertex only where one of its edges contains a point of the parent's boundary, which lies inside the parent's envelope; every piece lies within one snap (0.5 mm per axis) of the parent, so a parcel whose interior meets a piece meets the grown envelope. The database check in step 5 covers every active parcel of the dataset regardless.
+3. `SplitPlanner.planInSet` (added to core: `splitInSet` with plan rules also for one line, so a single bad line is `plan-line-invalid` with `lineIndex` 0 and its cut code as `lineReason`, never a bare cut code). Then the area against the stored parent must stay within `areaChangeBoundDoubledMm2` (else `cut-snap-invalid`).
+4. Retire the parent (version + 1), insert the pieces (`parentId`, "<parent name> 1..n" in core's piece order, no description or declared area), update the changed neighbours (re-validated to canonical form, version + 1).
+5. `OverlapQuery` for every piece and updated neighbour against all other active parcels, then `ActiveSet.check` on pieces and candidates. A failure throws inside the transaction, so parent, pieces and neighbours roll back together (tested by faking one database conflict: 422 `overlap`, parent still active at its version, neighbour unchanged). The deferred trigger checks the final state again at commit.
+
+Response 201 `SplitResult`: retired parent with `childIds`, pieces, updated neighbours (by id).
+
+Proj4J round trip (`GridProjectionTest`, first Proj4J run of the shared fixtures): `proj4WithoutTypeCrs` for the grid, `EPSG:4326` from proj4j-epsg. Proj4J treats WGS84 and GRS80 with zero `+towgs84` as the same datum, so no shift is applied (a GRS80 `+proj=longlat` gives identical results). All 9 `roundtrip.json` cases are exact: deviation 0 on both axes (well inside 2e-9), including `extent-min-corner`, where Proj4J agrees with proj4 (49.293475016) and not with PROJ; both its own value and `expected` project back to the grid point exactly. Seeded property: 4 seeds × 10,000 random grid points in the extent, toGrid(fromGrid(p)) == p for all 40,000 (about 0.4 s). Proj4J 1.5.0 still rejects `+type=crs` (`UnsupportedParameterException`). Non-vacuity: 8 decimals instead of 9 fails 12 of 15 tests (the property prints seed and point), `floor` instead of `Math.round` in `toGrid` fails 14 of 15.
+
+Contract test (`ApiContractIT`, real HTTP, real PostGIS): every response is validated against `contracts/openapi.yaml` (declared status, declared media type, body schema, every declared header present and valid, no body where none is declared). It requires all 33 (operation, status) pairs the contract declares, both 422 types of create, replace and split, and the 409 types `retired`, `has-children`, `has-parent`. Also covered there: canonical rings, overlap, containment and equality refused, shared edge accepted, WGS84 read-rename-save leaves every vertex in place (shared split vertex included), CORS for two configured origins (preflight with `If-Match` and `Content-Type`, exposed `ETag`, `Location`, `Content-Crs`, other origins and headers refused), the OpenAPI page. `ContractValidatorTest` shows the checker reports a missing field, a bad enum, a bad uuid format, a wrong media type, a missing header, an undeclared status and a body on 204. Non-vacuity on the real app: renaming `areaM2` in the DTO fails the test with "required property 'areaM2' not found" on create and replace.
+
+Contract issues found (contract unchanged, reported):
+
+- `OverlapGeometry` has a `discriminator` on `type` without `mapping`. The implicit mapping takes the value as a schema name, so `"Polygon"` points at `#/components/schemas/Polygon`, which is not in the `oneOf`; a discriminator-aware validator (networknt with the OpenAPI 3.1 dialect) rejects every valid overlap response. Fix for the next contract version: `mapping: {Polygon: OverlapPolygon, MultiPolygon: OverlapMultiPolygon}`. Until then the contract test uses the plain 2020-12 dialect, where `discriminator` is an annotation and `oneOf` decides (OpenAPI 3.1.1: a discriminator must not change the validation outcome).
+- `listParcels` and `getParcel` declare no 400, but the description makes an unknown `crs` a 400 (and the server refuses an unknown `status` the same way). The server returns 400 `bad-request`; the contract test checks it outside the validator.
+
+Also in this change: `DatasetLock.lock` reads `current_setting('transaction_isolation')` in the lock statement itself and refuses (throws, the transaction rolls back) unless it is `read committed` (`DatasetLockIT`: REPEATABLE READ and SERIALIZABLE refused). CORS origins come from `parcel-service.cors.allowed-origins` (default `http://localhost:5173`).

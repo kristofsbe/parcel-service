@@ -13,3 +13,15 @@ management:
     web:
       exposure:
         include: health
+parcel-service:
+  # Browser origins allowed by CORS (comma-separated); the default is the parcel-editor dev server.
+  cors:
+    allowed-origins: http://localhost:5173
+  rules:
+    min-area-m2: 1
+    max-vertices: 1000
+springdoc:
+  # OpenAPI page generated from the controllers: /v3/api-docs and /swagger-ui/index.html.
+  # The contract is contracts/openapi.yaml; ApiContractIT checks real responses against it.
+  api-docs:
+    path: /v3/api-docs

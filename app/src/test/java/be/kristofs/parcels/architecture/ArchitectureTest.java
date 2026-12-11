@@ -28,4 +28,14 @@ class ArchitectureTest {
   void adaptersDoNotDependOnApp() {
     LayerRules.ADAPTERS_DO_NOT_DEPEND_ON_APP.check(production);
   }
+
+  @Test
+  void apiDtosArePlain() {
+    LayerRules.API_DTOS_ARE_PLAIN.check(production);
+  }
+
+  @Test
+  void controllerSignaturesArePlain() {
+    LayerRules.CONTROLLER_SIGNATURES_ARE_PLAIN.check(production);
+  }
 }
