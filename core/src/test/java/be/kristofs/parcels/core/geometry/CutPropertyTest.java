@@ -31,6 +31,7 @@ class CutPropertyTest {
           SplitReason.CUT_ALONG_EDGE,
           SplitReason.CUT_MISSES_PARCEL,
           SplitReason.CUT_MORE_THAN_TWO_PIECES,
+          SplitReason.CUT_REENTERS_PARCEL,
           SplitReason.CUT_SNAP_INVALID,
           SplitReason.PIECE_BELOW_MINIMUM_AREA);
 

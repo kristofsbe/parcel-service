@@ -79,8 +79,14 @@ class PolylinePropertyTest {
         case SplitReason.CUT_ALONG_EDGE ->
             c.check(mm.relate(p.getExteriorRing(), "1********"), "JTS: shares a stretch");
         case SplitReason.CUT_MISSES_PARCEL -> c.check(faces.size() == 1, "JTS: one face");
-        case SplitReason.CUT_MORE_THAN_TWO_PIECES ->
-            c.check(faces.size() >= 3, "JTS: three or more faces");
+        case SplitReason.CUT_MORE_THAN_TWO_PIECES -> {
+          c.check(faces.size() >= 3, "JTS: three or more faces");
+          c.check(mostInsideParts(p, mm) >= 2, "JTS: a segment is inside the parcel twice");
+        }
+        case SplitReason.CUT_REENTERS_PARCEL -> {
+          c.check(faces.size() >= 3, "JTS: three or more faces");
+          c.check(mostInsideParts(p, mm) == 1, "JTS: every segment inside at most once");
+        }
         case "split" -> {
           SplitOutcome.Split split = (SplitOutcome.Split) outcome;
           c.check(split.pieces().size() == 2, "exactly two pieces");
@@ -103,6 +109,7 @@ class PolylinePropertyTest {
             SplitReason.CUT_ENDPOINT_INSIDE,
             SplitReason.CUT_MISSES_PARCEL,
             SplitReason.CUT_MORE_THAN_TWO_PIECES,
+            SplitReason.CUT_REENTERS_PARCEL,
             SplitReason.CUT_DEGENERATE_LINE)) {
       assertTrue(outcomes.getOrDefault(code, 0) > 0, () -> code + " not exercised: " + outcomes);
     }
@@ -192,6 +199,46 @@ class PolylinePropertyTest {
     c.check(
         total == split.parent().twiceAreaMm2(),
         () -> "pieces sum " + total + " = parent " + split.parent().twiceAreaMm2());
+  }
+
+  /**
+   * The most parts of one segment inside the parcel, by JTS in doubles: the segment is cut where
+   * JTS intersects it with the boundary, and the stretches between cuts whose midpoint is in the
+   * interior are counted (a touch from inside splits a part in two).
+   */
+  private static int mostInsideParts(Polygon p, LineString line) {
+    Coordinate[] cs = line.getCoordinates();
+    org.locationtech.jts.geom.Geometry ring = p.getExteriorRing();
+    int most = 0;
+    for (int i = 0; i + 1 < cs.length; i++) {
+      Coordinate a = cs[i];
+      Coordinate b = cs[i + 1];
+      double dx = b.x - a.x;
+      double dy = b.y - a.y;
+      List<Double> ts = new ArrayList<>(List.of(0.0, 1.0));
+      for (Coordinate h :
+          line.getFactory()
+              .createLineString(new Coordinate[] {a, b})
+              .intersection(ring)
+              .getCoordinates()) {
+        ts.add(((h.x - a.x) * dx + (h.y - a.y) * dy) / (dx * dx + dy * dy));
+      }
+      ts.sort(Double::compare);
+      int inside = 0;
+      for (int k = 0; k + 1 < ts.size(); k++) {
+        double t0 = ts.get(k);
+        double t1 = ts.get(k + 1);
+        if (t1 - t0 < 1e-9) {
+          continue;
+        }
+        double t = (t0 + t1) / 2;
+        if (p.contains(line.getFactory().createPoint(new Coordinate(a.x + t * dx, a.y + t * dy)))) {
+          inside++;
+        }
+      }
+      most = Math.max(most, inside);
+    }
+    return most;
   }
 
   private static boolean hasRepeatedPosition(LineString line) {

@@ -126,7 +126,7 @@ class DifferentialIT {
             "extra/cut.json",
             "extra/split-plan.json")
         .extracting(n -> n.compared() + "/" + n.skipped())
-        .containsExactly("31/0", "25/0", "16/0", "14/0", "0/10", "0/9", "11/0", "3/0");
+        .containsExactly("31/0", "25/0", "16/0", "14/0", "0/10", "0/9", "13/0", "3/0");
     // Every accepted split was also compared with the JTS polygonize oracle.
     assertThat(o.stats().polygonizeCompared).isEqualTo(o.stats().splitCompared);
 

@@ -118,7 +118,8 @@ final class Cutter {
    *
    * @param pieces canonical rings, sorted
    * @param parent the parent ring with every inserted vertex (same start and direction)
-   * @param inserted snapped points the cuts added (boundary and crossings), sorted x then y
+   * @param inserted points the cuts added (boundary and crossings, not bend points), sorted x then
+   *     y
    * @param edgeInsertions per original parent edge index, the snapped points inserted into it
    * @param neighbours neighbour rings after insertion (input start and direction)
    * @param changed per neighbour, whether it got a vertex
@@ -180,18 +181,33 @@ final class Cutter {
         stops.put(t.plus(s), Boolean.TRUE);
       }
     }
-    // Inside stretches between stops; a run of them ends where the line leaves or touches the
-    // boundary. One run is the chord.
+    // Inside stretches between stops (each within one segment); a run of them ends where the line
+    // leaves or touches the boundary. One run is the chord. Runs are also counted per segment: one
+    // straight segment inside twice is more than two pieces, otherwise the line re-enters.
     List<Map.Entry<Rational, Boolean>> ts = new ArrayList<>(stops.entrySet());
     Rational sIn = null;
     Rational sOut = null;
     int inside = 0;
     boolean previousInside = false;
+    boolean segmentInsideTwice = false;
+    int segment = -1;
+    int segmentRuns = 0;
+    boolean previousInSegment = false;
     for (int k = 0; k + 1 < ts.size(); k++) {
       Rational lo = ts.get(k).getKey();
       Rational hi = ts.get(k + 1).getKey();
       boolean in = Exact.insideByCrossing(line.at(lo.midpoint(hi)), ring);
-      if (in && (!previousInside || ts.get(k).getValue())) {
+      boolean atBoundary = ts.get(k).getValue();
+      if (lo.floor() != segment) {
+        segment = lo.floor();
+        segmentRuns = 0;
+        previousInSegment = false;
+      }
+      if (in && (!previousInSegment || atBoundary)) {
+        segmentRuns++;
+        segmentInsideTwice |= segmentRuns > 1;
+      }
+      if (in && (!previousInside || atBoundary)) {
         inside++;
         sIn = lo;
       }
@@ -199,14 +215,21 @@ final class Cutter {
         sOut = hi;
       }
       previousInside = in;
+      previousInSegment = in;
     }
     if (inside == 0 || sIn == null || sOut == null) {
       return refused(SplitReason.CUT_MISSES_PARCEL, "the line does not pass through the parcel");
     }
     if (inside > 1) {
-      return refused(
-          SplitReason.CUT_MORE_THAN_TWO_PIECES,
-          "the line passes through the parcel " + inside + " times; one line must give two pieces");
+      return segmentInsideTwice
+          ? refused(
+              SplitReason.CUT_MORE_THAN_TWO_PIECES,
+              "a straight part of the line passes through the parcel more than once; one line"
+                  + " must give two pieces")
+          : refused(
+              SplitReason.CUT_REENTERS_PARCEL,
+              "the line leaves the parcel and comes back, or touches its boundary, between entry"
+                  + " and exit");
     }
     return new LineOk(new Chord(line, sIn, sOut));
   }
@@ -324,11 +347,18 @@ final class Cutter {
       boundaryPoints.add(out);
     }
     Set<GridPoint> inserted = new TreeSet<>(GridPoint.LEXICOGRAPHIC);
+    // Bend points are input positions, not computed: an exact point at one goes into the rings but
+    // is not listed as inserted.
+    Set<GridPoint> bends = new HashSet<>();
+    for (Chord c : chords) {
+      List<GridPoint> pts = c.line().points();
+      bends.addAll(pts.subList(1, pts.size() - 1));
+    }
     for (int k = 0; k < chords.size(); k++) {
       for (int l = k + 1; l < chords.size(); l++) {
         for (Part p : chords.get(k).parts()) {
           for (Part q : chords.get(l).parts()) {
-            crossing(chords.get(k), p, q, k, l, paths, snapped, inserted);
+            crossing(chords.get(k), p, q, k, l, paths, snapped, inserted, bends);
           }
         }
       }
@@ -355,7 +385,9 @@ final class Cutter {
           parentStops.get(i).add(new Stop(e.parameterOn(p, q), s));
           edgeGotVertex[i] = true;
           edgeInsertions.computeIfAbsent(i, key -> new ArrayList<>()).add(s);
-          inserted.add(s);
+          if (exactGrid == null || !bends.contains(exactGrid)) {
+            inserted.add(s);
+          }
         }
       }
       for (int m = 0; m < neighbours.size(); m++) {
@@ -515,7 +547,8 @@ final class Cutter {
       int l,
       List<List<Stop>> paths,
       Map<RationalPoint, GridPoint> snapped,
-      Set<GridPoint> inserted) {
+      Set<GridPoint> inserted,
+      Set<GridPoint> bends) {
     GridPoint a = p.a();
     GridPoint b = p.b();
     GridPoint c = q.a();
@@ -541,7 +574,8 @@ final class Cutter {
     paths.get(k).add(new Stop(t.plus(p.seg()), s));
     paths.get(l).add(new Stop(u.plus(q.seg()), s));
     boolean atChordEnd = x.equals(c1.in()) || x.equals(c1.out());
-    if (!atChordEnd) {
+    GridPoint exactGrid = x.asGridPoint();
+    if (!atChordEnd && (exactGrid == null || !bends.contains(exactGrid))) {
       inserted.add(s);
     }
   }

@@ -24,7 +24,6 @@ import org.locationtech.jts.geom.Coordinate;
 import org.locationtech.jts.geom.CoordinateArrays;
 import org.locationtech.jts.geom.Geometry;
 import org.locationtech.jts.geom.GeometryFactory;
-import org.locationtech.jts.geom.LineString;
 import org.locationtech.jts.geom.LinearRing;
 import org.locationtech.jts.geom.MultiPolygon;
 import org.locationtech.jts.geom.Polygon;
@@ -108,8 +107,8 @@ final class GeoMapper {
    * EPSG:3812 value with more than 3 decimals) becomes NaN; a WGS84 position that cannot be
    * projected becomes (0, 0), which is {@code out-of-extent}.
    */
-  List<LineString> lines(List<List<Position>> lines) {
-    List<LineString> out = new ArrayList<>();
+  List<List<Coordinate>> lines(List<List<Position>> lines) {
+    List<List<Coordinate>> out = new ArrayList<>();
     for (List<Position> line : lines) {
       Coordinate[] cs = new Coordinate[line.size()];
       for (int i = 0; i < cs.length; i++) {
@@ -120,7 +119,7 @@ final class GeoMapper {
               case WGS84 -> projected(p);
             };
       }
-      out.add(CanonicalGrid.FACTORY.createLineString(cs));
+      out.add(List.of(cs));
     }
     return out;
   }

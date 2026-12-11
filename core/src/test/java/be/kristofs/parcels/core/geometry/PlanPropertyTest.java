@@ -144,13 +144,15 @@ class PlanPropertyTest {
   static boolean isLineCode(String code) {
     return Set.of(
             SplitReason.NON_INTEGER_COORDINATE,
+            SplitReason.CUT_POINT_COUNT,
             SplitReason.OUT_OF_EXTENT,
             SplitReason.CUT_DEGENERATE_LINE,
             SplitReason.CUT_SELF_INTERSECTS,
             SplitReason.CUT_ENDPOINT_INSIDE,
             SplitReason.CUT_ALONG_EDGE,
             SplitReason.CUT_MISSES_PARCEL,
-            SplitReason.CUT_MORE_THAN_TWO_PIECES)
+            SplitReason.CUT_MORE_THAN_TWO_PIECES,
+            SplitReason.CUT_REENTERS_PARCEL)
         .contains(code);
   }
 }

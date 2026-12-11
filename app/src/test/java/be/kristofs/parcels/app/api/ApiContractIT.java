@@ -609,9 +609,14 @@ class ApiContractIT {
       tooMany[2 * i] = 790 + i;
       tooMany[2 * i + 1] = 50 + (i % 2);
     }
-    assertThat(
-            call("POST", SPLIT, path, plan(polyline(tooMany)), JSON, "If-Match", "\"1\"").status())
-        .isEqualTo(400);
+    // 65 positions and a single position: 422 cut-point-count (contract v0.4.1), not 400.
+    for (String bad : List.of(polyline(tooMany), polyline(800, 50))) {
+      Reply count = call("POST", SPLIT, path, plan(bad), JSON, "If-Match", "\"1\"");
+      assertThat(count.status()).as(bad).isEqualTo(422);
+      JsonNode countReason = count.body().get("reasons").get(0);
+      assertThat(countReason.get("code").stringValue()).isEqualTo("plan-line-invalid");
+      assertThat(countReason.get("lineReason").stringValue()).isEqualTo("cut-point-count");
+    }
 
     // Bend inside at (850, 50); entry (800, 25) and exit (900, 25) on the side edges.
     Reply split =

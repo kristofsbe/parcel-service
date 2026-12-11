@@ -25,7 +25,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.locationtech.jts.geom.Envelope;
-import org.locationtech.jts.geom.LineString;
+import org.locationtech.jts.geom.Coordinate;
 import org.locationtech.jts.geom.Polygon;
 import org.springframework.stereotype.Service;
 
@@ -74,7 +74,7 @@ public class ParcelSplitService {
       UUID datasetId,
       UUID parcelId,
       long expectedVersion,
-      List<LineString> lines,
+      List<List<Coordinate>> lines,
       GeometryRules rules) {
     try {
       return transactions.<WriteOutcome.OfSplit>inDatasetLock(
@@ -88,7 +88,7 @@ public class ParcelSplitService {
       LockedDataset dataset,
       UUID parcelId,
       long expectedVersion,
-      List<LineString> lines,
+      List<List<Coordinate>> lines,
       GeometryRules rules) {
     Optional<StoredParcel> found = store.find(dataset.datasetId(), parcelId);
     if (found.isEmpty()) {

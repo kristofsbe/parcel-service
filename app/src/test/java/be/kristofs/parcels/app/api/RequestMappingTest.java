@@ -16,7 +16,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.locationtech.jts.geom.LineString;
+import org.locationtech.jts.geom.Coordinate;
 import org.springframework.mock.web.MockHttpServletRequest;
 
 /** Request shape (400), geometry mapping (422 reasons in check order) and If-Match parsing. */
@@ -179,19 +179,24 @@ class RequestMappingTest {
     assertThat(RequestReader.splitPlan(json("{'lines':[" + max + "]}")).lines()).hasSize(32);
     String bent = "{'type':'LineString','coordinates':[[1,2],[3,4],[5,6]]}";
     assertThat(RequestReader.splitPlan(json("{'lines':[" + bent + "]}")).lines().get(0)).hasSize(3);
-    String positions64 = String.join(",", java.util.Collections.nCopies(64, "[1,2]"));
-    assertThat(
-            RequestReader.splitPlan(
-                    json("{'lines':[{'type':'LineString','coordinates':[" + positions64 + "]}]}"))
-                .lines()
-                .get(0))
-        .hasSize(64);
+    // Any count up to the reader's cap: core refuses fewer than 2 or more than 64 (cut-point-count).
+    for (int count : List.of(0, 1, 65, RequestReader.MAX_READ_POSITIONS)) {
+      String positions = String.join(",", java.util.Collections.nCopies(count, "[1,2]"));
+      assertThat(
+              RequestReader.splitPlan(
+                      json("{'lines':[{'type':'LineString','coordinates':[" + positions + "]}]}"))
+                  .lines()
+                  .get(0))
+          .hasSize(count);
+    }
+    String tooMany =
+        String.join(
+            ",", java.util.Collections.nCopies(RequestReader.MAX_READ_POSITIONS + 1, "[1,2]"));
     for (String bad :
         List.of(
             "{'lines':[" + max + "," + line + "]}",
-            "{'lines':[{'type':'LineString','coordinates':[" + positions64 + ",[3,4]]}]}",
+            "{'lines':[{'type':'LineString','coordinates':[" + tooMany + "]}]}",
             "{'lines':[{'type':'LineString','coordinates':[[1,2],[3,4],[5]]}]}",
-            "{'lines':[{'type':'LineString','coordinates':[[1,2]]}]}",
             "{'lines':[{'type':'Line','coordinates':[[1,2],[3,4]]}]}",
             "{'lines':[" + line + "],'extra':1}",
             "{}",
@@ -331,10 +336,10 @@ class RequestMappingTest {
         RequestReader.splitPlan(
             json(
                 "{'lines':[{'type':'LineString','coordinates':[[650000.0001,670000],[650010,670010.000]]}]}"));
-    List<LineString> lines = new GeoMapper(Crs.LAMBERT_2008).lines(plan.lines());
-    assertThat(lines.get(0).getCoordinateN(0).x).isNaN();
-    assertThat(lines.get(0).getCoordinateN(1).x).isEqualTo(650010.0);
-    assertThat(lines.get(0).getCoordinateN(1).y).isEqualTo(670010.0);
+    List<List<Coordinate>> lines = new GeoMapper(Crs.LAMBERT_2008).lines(plan.lines());
+    assertThat(lines.get(0).get(0).x).isNaN();
+    assertThat(lines.get(0).get(1).x).isEqualTo(650010.0);
+    assertThat(lines.get(0).get(1).y).isEqualTo(670010.0);
   }
 
   @Test

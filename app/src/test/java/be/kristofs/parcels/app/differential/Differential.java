@@ -939,6 +939,8 @@ final class Differential {
           case "cut-along-edge" -> "ST_Relate(l, ST_Boundary(t), '1********')";
           case "cut-misses-parcel" -> "NOT ST_Relate(l, t, 'T********')";
           case "cut-more-than-two-pieces" -> "ST_NumGeometries(ST_Split(t, l)) > 2";
+          case "cut-reenters-parcel" -> "ST_NumGeometries(ST_Split(t, l)) > 2";
+          case "cut-point-count" -> "ST_NumPoints(l) < 2 OR ST_NumPoints(l) > 64";
           default -> null;
         };
     if (expression == null) {
