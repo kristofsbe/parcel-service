@@ -17,14 +17,15 @@ import org.locationtech.jts.geom.Polygon;
  * Cuts and split plans with the rules of parcel-editor's fixtures v0.1.2 ({@code grid.json}).
  *
  * <ul>
- *   <li>{@link #cut}: one 2-point line. Refusals in checkOrder: {@code non-integer-coordinate},
- *       {@code out-of-extent}, {@code cut-degenerate-line}, {@code cut-endpoint-inside}, {@code
- *       cut-along-edge}, {@code cut-misses-parcel}, {@code cut-more-than-two-pieces}, {@code
+ *   <li>{@link #cut}: one line of 2 to {@value #MAX_LINE_POSITIONS} positions (a polyline, contract
+ *       v0.4.0). Refusals in checkOrder: {@code non-integer-coordinate}, {@code out-of-extent},
+ *       {@code cut-degenerate-line}, {@code cut-self-intersects}, {@code cut-endpoint-inside},
+ *       {@code cut-along-edge}, {@code cut-misses-parcel}, {@code cut-more-than-two-pieces}, {@code
  *       cut-snap-invalid}, {@code piece-below-minimum-area}.
  *   <li>{@link #plan}: several lines that may cross. {@code plan-empty}, {@code plan-line-invalid}
  *       (first line that is not a valid single cut of the target alone, snapping and minimum area
  *       included, with its cut code as {@code lineReason}), {@code plan-duplicate-line} (later line
- *       of a pair along the same chord), {@code cut-snap-invalid}, {@code
+ *       of a pair that cuts along the same stretch), {@code cut-snap-invalid}, {@code
  *       piece-below-minimum-area}.
  *   <li>{@link #splitInSet}: the parcel to split among the other parcels of its dataset: {@code
  *       duplicate-parcel-id}, {@code unknown-parcel}, {@code set-overlap}, then the cut order for
@@ -44,6 +45,9 @@ public final class SplitPlanner {
    * per axis, so sqrt(2)/2 mm ({@code splitConservation.vsOriginalParent}).
    */
   public static final double MAX_SNAP_OFFSET_MM = Math.sqrt(2) / 2;
+
+  /** Most positions of one cut line ({@code CutLine} in the contract). */
+  public static final int MAX_LINE_POSITIONS = 64;
 
   private SplitPlanner() {}
 
@@ -271,10 +275,11 @@ public final class SplitPlanner {
   /** Coordinate checks, then the cut checks of {@link Cutter#check}. */
   private static Cutter.LineCheck checkLine(List<GridPoint> ring, LineString line) {
     Coordinate[] cs = line.getCoordinates();
-    if (cs.length != 2) {
+    if (cs.length < 2 || cs.length > MAX_LINE_POSITIONS) {
       return new Cutter.LineRefused(
           new Cutter.Refusal(
-              SplitReason.NON_INTEGER_COORDINATE, "a cut line is not exactly two points"));
+              SplitReason.NON_INTEGER_COORDINATE,
+              "a cut line has 2 to " + MAX_LINE_POSITIONS + " positions"));
     }
     for (Coordinate c : cs) {
       if (!CanonicalGrid.isGridPoint(c)) {
@@ -288,10 +293,14 @@ public final class SplitPlanner {
       if (!CanonicalGrid.inExtent(c)) {
         return new Cutter.LineRefused(
             new Cutter.Refusal(
-                SplitReason.OUT_OF_EXTENT, "a line endpoint is outside the EPSG:3812 extent"));
+                SplitReason.OUT_OF_EXTENT, "a line position is outside the EPSG:3812 extent"));
       }
     }
-    return Cutter.check(ring, new Cutter.Line(GridPoint.snap(cs[0]), GridPoint.snap(cs[1])));
+    List<GridPoint> points = new ArrayList<>(cs.length);
+    for (Coordinate c : cs) {
+      points.add(GridPoint.snap(c));
+    }
+    return Cutter.check(ring, new Cutter.Line(points));
   }
 
   /** The open ring of a well-formed member (one ring, grid points inside the extent), or null. */

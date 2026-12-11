@@ -4,8 +4,8 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * Why a cut, split plan or split in a parcel set is refused. Codes are parcel-editor's fixture
- * codes (v0.1.2, {@code grid.json} {@code reasonCodes}); one reason, the first failing check in
- * {@code checkOrder}.
+ * codes (v0.1.2, {@code grid.json} {@code reasonCodes}) plus {@code cut-self-intersects} for
+ * polylines (contract v0.4.0); one reason, the first failing check in {@code checkOrder}.
  *
  * @param code stable machine code, one of the constants below
  * @param message short English explanation
@@ -19,6 +19,7 @@ public record SplitReason(
   public static final String NON_INTEGER_COORDINATE = "non-integer-coordinate";
   public static final String OUT_OF_EXTENT = "out-of-extent";
   public static final String CUT_DEGENERATE_LINE = "cut-degenerate-line";
+  public static final String CUT_SELF_INTERSECTS = "cut-self-intersects";
   public static final String CUT_ENDPOINT_INSIDE = "cut-endpoint-inside";
   public static final String CUT_ALONG_EDGE = "cut-along-edge";
   public static final String CUT_MISSES_PARCEL = "cut-misses-parcel";

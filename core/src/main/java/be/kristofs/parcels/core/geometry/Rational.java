@@ -27,6 +27,28 @@ record Rational(BigInteger n, BigInteger d) implements Comparable<Rational> {
     return new Rational(BigInteger.valueOf(n), BigInteger.valueOf(d));
   }
 
+  Rational plus(long k) {
+    return new Rational(n.add(d.multiply(BigInteger.valueOf(k))), d);
+  }
+
+  Rational minus(long k) {
+    return plus(-k);
+  }
+
+  /** The largest integer at most this value (path parameters fit an int). */
+  int floor() {
+    return n.subtract(n.mod(d)).divide(d).intValueExact();
+  }
+
+  /** The smallest integer at least this value. */
+  int ceil() {
+    return -negate().floor();
+  }
+
+  Rational negate() {
+    return new Rational(n.negate(), d);
+  }
+
   Rational midpoint(Rational other) {
     return new Rational(
         n.multiply(other.d).add(other.n.multiply(d)), d.multiply(other.d).shiftLeft(1));
