@@ -2,6 +2,7 @@ package be.kristofs.parcels.core.geometry;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -221,42 +222,134 @@ class PolylinePropertyTest {
   }
 
   /**
-   * The most parts of one segment inside the parcel, by JTS in doubles: the segment is cut where
-   * JTS intersects it with the boundary, and the stretches between cuts whose midpoint is in the
-   * interior are counted (a touch from inside splits a part in two).
+   * The most parts of one segment inside the parcel, in exact integer arithmetic on the millimetre
+   * coordinates (independent of core): the segment is cut at every boundary contact, and the
+   * stretches between cuts whose midpoint is in the interior are counted (a touch from inside
+   * splits a part in two). Doubles are not enough here: a part can be a fraction of a micrometre
+   * long.
    */
   private static int mostInsideParts(Polygon p, LineString line) {
     Coordinate[] cs = line.getCoordinates();
-    org.locationtech.jts.geom.Geometry ring = p.getExteriorRing();
+    Coordinate[] ring = p.getExteriorRing().getCoordinates();
     int most = 0;
     for (int i = 0; i + 1 < cs.length; i++) {
-      Coordinate a = cs[i];
-      Coordinate b = cs[i + 1];
-      double dx = b.x - a.x;
-      double dy = b.y - a.y;
-      List<Double> ts = new ArrayList<>(List.of(0.0, 1.0));
-      for (Coordinate h :
-          line.getFactory()
-              .createLineString(new Coordinate[] {a, b})
-              .intersection(ring)
-              .getCoordinates()) {
-        ts.add(((h.x - a.x) * dx + (h.y - a.y) * dy) / (dx * dx + dy * dy));
-      }
-      ts.sort(Double::compare);
-      int inside = 0;
-      for (int k = 0; k + 1 < ts.size(); k++) {
-        double t0 = ts.get(k);
-        double t1 = ts.get(k + 1);
-        if (t1 - t0 < 1e-9) {
-          continue;
-        }
-        double t = (t0 + t1) / 2;
-        if (p.contains(line.getFactory().createPoint(new Coordinate(a.x + t * dx, a.y + t * dy)))) {
-          inside++;
-        }
-      }
-      most = Math.max(most, inside);
+      most = Math.max(most, insideParts(cs[i], cs[i + 1], ring));
     }
     return most;
+  }
+
+  /** A parameter t = num / den on a segment, den > 0. */
+  private record T(BigInteger num, BigInteger den) implements Comparable<T> {
+    static T of(BigInteger num, BigInteger den) {
+      return den.signum() < 0 ? new T(num.negate(), den.negate()) : new T(num, den);
+    }
+
+    boolean inUnit() {
+      return num.signum() >= 0 && num.compareTo(den) <= 0;
+    }
+
+    @Override
+    public int compareTo(T o) {
+      return num.multiply(o.den).compareTo(o.num.multiply(den));
+    }
+  }
+
+  private static BigInteger big(double v) {
+    return BigInteger.valueOf(Math.round(v));
+  }
+
+  private static BigInteger cross(
+      BigInteger ox, BigInteger oy, BigInteger ax, BigInteger ay, BigInteger bx, BigInteger by) {
+    return ax.subtract(ox)
+        .multiply(by.subtract(oy))
+        .subtract(ay.subtract(oy).multiply(bx.subtract(ox)));
+  }
+
+  private static int insideParts(Coordinate a, Coordinate b, Coordinate[] ring) {
+    BigInteger ax = big(a.x);
+    BigInteger ay = big(a.y);
+    BigInteger dx = big(b.x).subtract(ax);
+    BigInteger dy = big(b.y).subtract(ay);
+    List<T> ts =
+        new ArrayList<>(
+            List.of(T.of(BigInteger.ZERO, BigInteger.ONE), T.of(BigInteger.ONE, BigInteger.ONE)));
+    for (int j = 0; j + 1 < ring.length; j++) {
+      BigInteger cx = big(ring[j].x);
+      BigInteger cy = big(ring[j].y);
+      BigInteger ex = big(ring[j + 1].x).subtract(cx);
+      BigInteger ey = big(ring[j + 1].y).subtract(cy);
+      BigInteger den = dx.multiply(ey).subtract(dy.multiply(ex));
+      BigInteger acx = cx.subtract(ax);
+      BigInteger acy = cy.subtract(ay);
+      if (den.signum() != 0) {
+        T t = T.of(acx.multiply(ey).subtract(acy.multiply(ex)), den);
+        T u = T.of(acx.multiply(dy).subtract(acy.multiply(dx)), den);
+        if (t.inUnit() && u.inUnit()) {
+          ts.add(t);
+        }
+      } else if (acx.multiply(dy).subtract(acy.multiply(dx)).signum() == 0) {
+        // Collinear: the edge's ends, where they lie on the segment, bound a boundary stretch.
+        BigInteger len = dx.multiply(dx).add(dy.multiply(dy));
+        for (BigInteger[] v :
+            List.of(new BigInteger[] {acx, acy}, new BigInteger[] {acx.add(ex), acy.add(ey)})) {
+          T t = T.of(v[0].multiply(dx).add(v[1].multiply(dy)), len);
+          if (t.inUnit()) {
+            ts.add(t);
+          }
+        }
+      }
+    }
+    ts.sort(null);
+    int inside = 0;
+    for (int k = 0; k + 1 < ts.size(); k++) {
+      T t0 = ts.get(k);
+      T t1 = ts.get(k + 1);
+      if (t0.compareTo(t1) == 0) {
+        continue;
+      }
+      // Midpoint m = (t0 + t1) / 2 = mn / md; the point is (ax*md + mn*dx, ay*md + mn*dy) / md.
+      BigInteger mn = t0.num.multiply(t1.den).add(t1.num.multiply(t0.den));
+      BigInteger md = t0.den.multiply(t1.den).shiftLeft(1);
+      BigInteger qx = ax.multiply(md).add(mn.multiply(dx));
+      BigInteger qy = ay.multiply(md).add(mn.multiply(dy));
+      if (strictlyInside(qx, qy, md, ring)) {
+        inside++;
+      }
+    }
+    return inside;
+  }
+
+  /**
+   * Whether (qx / s, qy / s) is in the interior of the ring (s > 0): not on an edge, odd crossings.
+   */
+  private static boolean strictlyInside(
+      BigInteger qx, BigInteger qy, BigInteger s, Coordinate[] ring) {
+    boolean in = false;
+    for (int j = 0; j + 1 < ring.length; j++) {
+      BigInteger x1 = big(ring[j].x).multiply(s);
+      BigInteger y1 = big(ring[j].y).multiply(s);
+      BigInteger x2 = big(ring[j + 1].x).multiply(s);
+      BigInteger y2 = big(ring[j + 1].y).multiply(s);
+      if (cross(x1, y1, x2, y2, qx, qy).signum() == 0
+          && qx.compareTo(x1.min(x2)) >= 0
+          && qx.compareTo(x1.max(x2)) <= 0
+          && qy.compareTo(y1.min(y2)) >= 0
+          && qy.compareTo(y1.max(y2)) <= 0) {
+        return false;
+      }
+      if ((y1.compareTo(qy) > 0) != (y2.compareTo(qy) > 0)) {
+        // qx < x1 + (qy - y1) * (x2 - x1) / (y2 - y1)
+        BigInteger lhs = qx.subtract(x1).multiply(y2.subtract(y1));
+        BigInteger rhs = qy.subtract(y1).multiply(x2.subtract(x1));
+        int cmp = lhs.compareTo(rhs);
+        if (y2.subtract(y1).signum() < 0) {
+          cmp = -cmp;
+        }
+        if (cmp < 0) {
+          in = !in;
+        }
+      }
+    }
+    return in;
   }
 }
