@@ -7,7 +7,7 @@ Backend for parcel-editor: parcels as GeoJSON over REST, stored in PostGIS. Clai
 - Done = `verify` green and the proof output of the touched scenarios attached to the PR.
 - Stop when: the same check fails 3 times with no new hypothesis, or the next step needs a credential, a deploy or a new dependency without an ADR in `docs/decisions.md`. Write the question down.
 - If you were corrected, add a rule (`lint/rules/`) or a test, not a sentence here.
-- Changes to `.github/`, `lint/`, `proof/`, `mise.toml`, `sgconfig.yml`, ArchUnit rules or `*thresholds*` need the `gate-change` label.
+- Gated paths (list in `.github/gate-guard/gated.jq`, ADR-006) need the `gate-change` label at PR creation: `.github/`, `lint/`, `proof/`, `build/` (all plugin config), `.mvn/`, `mvnw*`, `mise.toml`, `core/pom.xml`, ArchUnit rules and fixtures, ignore files. Other poms: dependency changes only.
 - Layers: `core/` pure domain (no Spring, JPA, Jackson, I/O), `adapters/`, `app/`. ArchUnit enforces it.
 - Heavy local runs (Maven test builds, Testcontainers): `flock /tmp/engineer-portfolio-heavy.lock <cmd>`.
 
