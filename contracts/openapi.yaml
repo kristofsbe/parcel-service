@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: parcel-service
-  version: 0.4.1
+  version: 0.4.2
   summary: Parcel register with server-side geometry rules.
   description: |
     Stores land parcels as GeoJSON. The server checks every shape, refuses
@@ -554,7 +554,8 @@ components:
         - Fewer than 2 or more than 64 positions, counted before
           consecutive repeats are dropped: `cut-point-count` (a 422, not a
           schema error).
-        - Consecutive equal positions or zero length:
+        - Consecutive equal positions are dropped before the checks below
+          (after the point count). All positions equal:
           `cut-degenerate-line`.
         - The line is simple: no crossing, no self-touch, no fold-back, and
           its two ends do not meet (a closed line is refused too):
@@ -725,8 +726,10 @@ components:
         lines:
           description: |
             Cut polylines. Each must cut the parent into exactly two pieces
-            on its own; lines may cross each other. An empty list is 422
-            `plan-empty`.
+            on its own. Lines may cross, touch and share stretches. Two
+            lines with the same chord (the same part inside the parcel,
+            ignoring direction and straight-through bend points) are 422
+            `plan-duplicate-line`. An empty list is 422 `plan-empty`.
           type: array
           maxItems: 32
           items:
