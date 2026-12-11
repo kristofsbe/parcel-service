@@ -14,7 +14,7 @@ import org.locationtech.jts.geom.LineString;
 import org.locationtech.jts.geom.Polygon;
 
 /**
- * Cuts and split plans with the rules of parcel-editor's fixtures v0.1.1 ({@code grid.json}).
+ * Cuts and split plans with the rules of parcel-editor's fixtures v0.1.2 ({@code grid.json}).
  *
  * <ul>
  *   <li>{@link #cut}: one 2-point line. Refusals in checkOrder: {@code non-integer-coordinate},

@@ -4,7 +4,7 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * Why a cut, split plan or split in a parcel set is refused. Codes are parcel-editor's fixture
- * codes (v0.1.1, {@code grid.json} {@code reasonCodes}); one reason, the first failing check in
+ * codes (v0.1.2, {@code grid.json} {@code reasonCodes}); one reason, the first failing check in
  * {@code checkOrder}.
  *
  * @param code stable machine code, one of the constants below

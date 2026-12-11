@@ -1,5 +1,5 @@
 {
-  "version": "0.1.1",
+  "version": "0.1.2",
   "crs": "EPSG:3812",
   "crsName": "ETRS89 / Belgian Lambert 2008",
   "unit": "mm",
@@ -115,7 +115,7 @@
     }
   },
   "checkOrder": {
-    "description": "When several checks fail, the first in this order is reported. A line in the form 'then ...' names a phase rather than one code.",
+    "description": "When several checks fail, the first in this order is reported. A line in the form 'then ...' names a phase rather than one code. plan-line-invalid runs the full single-cut check (snap validity and minimum area included) on each line alone before the plan is judged as a whole.",
     "validate": [
       "non-integer-coordinate",
       "out-of-extent",

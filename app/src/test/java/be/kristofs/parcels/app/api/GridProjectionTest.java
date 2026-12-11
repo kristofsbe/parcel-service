@@ -29,7 +29,7 @@ class GridProjectionTest {
 
   private static final Path FIXTURES =
       Path.of(System.getProperty("fixtures.dir", "../fixtures"))
-          .resolve("parcel-editor/v0.1.1/fixtures");
+          .resolve("parcel-editor/v0.1.2/fixtures");
 
   /** {@code grid.json} {@code wgs84.crossEngine.toleranceDeg}. */
   private static final double TOLERANCE_DEG = 2e-9;

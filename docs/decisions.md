@@ -130,11 +130,11 @@ Parked: `gitleaks git` skips merge-commit diffs. Accepted because `main` is squa
 
 ## ADR-004 · Core geometry; Spike 9 · PASS: JTS side of the shared fixtures 0.1.1 (2026-12-11)
 
-`core.geometry` implements parcel-editor's fixture rules (`fixtures/parcel-editor/v0.1.1/fixtures/grid.json` is the authority) on exact integer millimetres, with JTS for overlay and as an oracle.
+`core.geometry` implements parcel-editor's fixture rules (`fixtures/parcel-editor/v0.1.2/fixtures/grid.json` is the authority; first written against 0.1.1) on exact integer millimetres, with JTS for overlay and as an oracle.
 
 Fixtures:
 
-- The release is vendored under `fixtures/parcel-editor/v0.1.1/` (tarball, `results.json`, `SHA256SUMS`, extracted `fixtures/`). `lint/fixtures-pin.sh` (run by `lint/check.sh`, so in `verify`, no network) checks the three files against `lint/fixtures-pin.sha256`, the release's own `SHA256SUMS`, and `diff -r` of the tarball against the committed tree. A new version is a new folder plus a pin change.
+- The release is vendored under `fixtures/parcel-editor/v0.1.2/` (0.1.1 before) (tarball, `results.json`, `SHA256SUMS`, extracted `fixtures/`). `lint/fixtures-pin.sh` (run by `lint/check.sh`, so in `verify`, no network) checks the three files against `lint/fixtures-pin.sha256`, the release's own `SHA256SUMS`, and `diff -r` of the tarball against the committed tree. A new version is a new folder plus a pin change.
 - `fixtures/extra/` holds parcel-service cases in the same format (extent corners, a sub-millimetre coordinate, endpoints on the boundary, a segment ending on a reflex vertex, two lines from one boundary point, collinear lines with different chords, explicit snapping).
 
 Spike 9 (`FixtureCorpusTest`, every case through core; ok/reason, lineIndex/lineReason, piece count, sorted piece areas, parent area, inserted points, neighbours; for ok cases the piece, parent and neighbour rings must equal `results.json` vertex for vertex, and `jtsValid` must equal JTS `IsValidOp` on the millimetre ring):
@@ -143,7 +143,7 @@ Spike 9 (`FixtureCorpusTest`, every case through core; ok/reason, lineIndex/line
 |---|---|---|
 | validate.json | 31 / 31 | 0 |
 | cut.json | 25 / 25 | 0 |
-| split-plan.json | 14 / 14 | 0 |
+| split-plan.json | 16 / 16 (0.1.2 adds `sliver-line-refuses-plan`, `snap-collapsing-line-refuses-plan`) | 0 |
 | neighbour-cut.json | 14 / 14 | 0 |
 | divide.json | 0 | 10: divide-by-area not implemented (no API endpoint) |
 | roundtrip.json | 0 | 9: WGS84 belongs to the API edge (proj4j) |
@@ -156,7 +156,7 @@ Decisions:
 - `ValidPolygon` has one constructor, which needs a `PolygonValidator.Proof` that only the validator can create.
 - Rules defaults: minimum area 1 m² (`minAreaMm2Default` 1,000,000 mm², inclusive), at most 1000 distinct positions. Extent per `extentMm`.
 - Cut and plan (`SplitPlanner.cut`, `plan`, `split`, `splitInSet`): cut lines are 2-point segments; intersections are exact rationals (`BigInteger`), snapped once with floor(v + 1/2); points at existing vertices are used as is. A parent edge that gets a snapped vertex is first conformed with partly shared neighbour edges; neighbours get the vertex when the exact point is strictly inside one of their edges, also at an existing target vertex (0.1.1). Pieces are the faces of the parent ring plus the snapped cut paths; afterwards every ring must be valid (exactly and as metre doubles) and no two interiors may intersect (exact on millimetres), else `cut-snap-invalid`, which comes before `piece-below-minimum-area`. `splitInSet` uses cut codes for one line and plan codes otherwise; malformed input (a line that is not two points, a set member that is not a valid on-grid single ring) gets a reason code, never an exception.
-- `plan-line-invalid`: each line is first checked as a full single cut of the target alone (no neighbours), snapping and minimum area included, so its `lineReason` can be `cut-snap-invalid` or `piece-below-minimum-area`. Only when every line passes are snapping (neighbours included) and minimum area judged on the whole arrangement. Aligned with parcel-geom and `grid.json` (README "Reason codes"); the first version checked lines only up to `cut-more-than-two-pieces`, which no 0.1.1 case exercised. Extra case `fixtures/extra/split-plan.json` `plan-line-alone-below-minimum-area`.
+- `plan-line-invalid`: each line is first checked as a full single cut of the target alone (no neighbours), snapping and minimum area included, so its `lineReason` can be `cut-snap-invalid` or `piece-below-minimum-area`. Only when every line passes are snapping (neighbours included) and minimum area judged on the whole arrangement. Aligned with parcel-geom and `grid.json` (README "Reason codes"); the first version checked lines only up to `cut-more-than-two-pieces`, which no 0.1.1 case exercised; fixtures 0.1.2 add two cases for it and both pass. Extra case `fixtures/extra/split-plan.json` `plan-line-alone-below-minimum-area`.
 - Piece order: canonical rings compared vertex by vertex (x, then y), as `results.json`.
 - Area: shoelace on integers, `twiceAreaMm2` exact (`long`, `BigInteger` fallback). Pieces sum exactly to the returned parent (with inserted vertices). Against the original parent the change is at most `|PQ| * sqrt(2) / 2` per edge with one snapped vertex (exact check `2 * delta^2 <= |PQ|^2`) and `|PQ| * sqrt(2) + (k - 1) / 2` with k vertices (`SplitPlanner.areaChangeBoundDoubledMm2`).
 - Overlap: `Overlap.interiorsIntersect` = intersects and not touches, evaluated on integer millimetres for on-grid input. In metres a vertex exactly on a neighbour's edge (a T-junction) is usually a hair off it in IEEE doubles and can look like a sliver overlap. `overlapGeometry` is the polygonal part of an OverlayNG intersection on the 1 mm precision model. `ActiveSet.check` validates a final set (pieces, updated neighbours, others) as a whole.
@@ -248,3 +248,10 @@ Contract issues found (contract unchanged, reported):
 - `listParcels` and `getParcel` declare no 400, but the description makes an unknown `crs` a 400 (and the server refuses an unknown `status` the same way). The server returns 400 `bad-request`; the contract test checks it outside the validator.
 
 Also in this change: `DatasetLock.lock` reads `current_setting('transaction_isolation')` in the lock statement itself and refuses (throws, the transaction rolls back) unless it is `read committed` (`DatasetLockIT`: REPEATABLE READ and SERIALIZABLE refused). CORS origins come from `parcel-service.cors.allowed-origins` (default `http://localhost:5173`).
+
+## ADR-011 · API contract v0.3.1 (2026-12-11)
+
+Two contract bugs found by the contract test in the API PR, fixed as a patch (no behaviour change):
+
+- `OverlapGeometry`'s discriminator had no `mapping`, so a validator that enforces discriminators resolved `"Polygon"` to the parcel `Polygon` schema and rejected valid overlap responses. Mapping added: `Polygon` → `OverlapPolygon`, `MultiPolygon` → `OverlapMultiPolygon`.
+- `listParcels` and `getParcel` now declare 400: an unknown `crs` was already a 400 per the description.

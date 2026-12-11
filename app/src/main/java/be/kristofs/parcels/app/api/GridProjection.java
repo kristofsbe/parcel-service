@@ -30,7 +30,7 @@ import org.locationtech.proj4j.ProjCoordinate;
  */
 final class GridProjection {
 
-  /** {@code grid.json} {@code proj4WithoutTypeCrs} (fixtures 0.1.1). */
+  /** {@code grid.json} {@code proj4WithoutTypeCrs} (fixtures 0.1.2). */
   static final String PROJ4 =
       "+proj=lcc +lat_0=50.797815 +lon_0=4.35921583333333 +lat_1=49.8333333333333"
           + " +lat_2=51.1666666666667 +x_0=649328 +y_0=665262 +ellps=GRS80"
