@@ -1,0 +1,69 @@
+[
+  {"name": "app code only", "expect": "clean", "files": [
+    {"filename": "app/src/main/java/be/kristofs/parcels/app/ParcelController.java", "status": "added", "patch": "@@ -0,0 +1 @@\n+class X {}"},
+    {"filename": "docs/decisions.md", "status": "modified", "patch": "@@ -1 +1,2 @@\n # Decisions\n+text"}
+  ]},
+  {"name": "dependency bump and new dependency", "expect": "clean", "files": [
+    {"filename": "pom.xml", "status": "modified", "patch": "@@ -27,7 +27,8 @@\n   <properties>\n     <archunit.version>1.5.1</archunit.version>\n-    <jts.version>1.20.0</jts.version>\n+    <jts.version>1.20.1</jts.version>\n+    <geolatte.version>1.11.0</geolatte.version>\n     <!-- PostgreSQL 18 + PostGIS 3.6 (tag 18-3.6), pinned by digest. -->\n-    <postgis.image>postgis/postgis@sha256:aaaa</postgis.image>\n+    <postgis.image>postgis/postgis@sha256:bbbb</postgis.image>\n   </properties>"},
+    {"filename": "adapters/pom.xml", "status": "modified", "patch": "@@ -40,6 +40,16 @@\n       <scope>runtime</scope>\n     </dependency>\n+    <!-- Problem details for the REST adapter. -->\n+    <dependency>\n+      <groupId>org.springframework.boot</groupId>\n+      <artifactId>spring-boot-starter-validation</artifactId>\n+      <exclusions>\n+        <exclusion>\n+          <groupId>org.example</groupId>\n+          <artifactId>unwanted</artifactId>\n+        </exclusion>\n+      </exclusions>\n+    </dependency>\n \n     <dependency>"}
+  ]},
+  {"name": "failsafe switched off in a module pom", "expect": "gated", "files": [
+    {"filename": "adapters/pom.xml", "status": "modified", "patch": "@@ -70,4 +70,14 @@\n     </dependency>\n   </dependencies>\n+  <build>\n+    <plugins>\n+      <plugin>\n+        <groupId>org.apache.maven.plugins</groupId>\n+        <artifactId>maven-failsafe-plugin</artifactId>\n+        <configuration>\n+          <skip>true</skip>\n+        </configuration>\n+      </plugin>\n+    </plugins>\n+  </build>\n </project>"}
+  ]},
+  {"name": "skip property in the root pom", "expect": "gated", "files": [
+    {"filename": "pom.xml", "status": "modified", "patch": "@@ -28,2 +28,3 @@\n   <properties>\n+    <skipITs>true</skipITs>\n     <archunit.version>1.5.1</archunit.version>"}
+  ]},
+  {"name": "plugin version property override", "expect": "gated", "files": [
+    {"filename": "pom.xml", "status": "modified", "patch": "@@ -28,2 +28,3 @@\n   <properties>\n+    <maven-failsafe-plugin.version>2.12</maven-failsafe-plugin.version>\n     <archunit.version>1.5.1</archunit.version>"}
+  ]},
+  {"name": "new top-level dependencies section", "expect": "gated", "files": [
+    {"filename": "pom.xml", "status": "modified", "patch": "@@ -60,3 +60,9 @@\n   </dependencyManagement>\n+  <dependencies>\n+    <dependency>\n+      <groupId>org.springframework</groupId>\n+      <artifactId>spring-core</artifactId>\n+    </dependency>\n+  </dependencies>\n </project>"}
+  ]},
+  {"name": "XML hidden in a pom comment", "expect": "gated", "files": [
+    {"filename": "pom.xml", "status": "modified", "patch": "@@ -6,2 +6,3 @@\n   <modelVersion>4.0.0</modelVersion>\n+  <!-- <parent><artifactId>parcel-service-gates</artifactId></parent> -->"}
+  ]},
+  {"name": "profile in a module pom", "expect": "gated", "files": [
+    {"filename": "app/pom.xml", "status": "modified", "patch": "@@ -60,1 +60,3 @@\n+  <profiles>\n+  </profiles>\n </project>"}
+  ]},
+  {"name": "pom without patch (diff too large)", "expect": "gated", "files": [
+    {"filename": "app/pom.xml", "status": "modified"}
+  ]},
+  {"name": "new module pom", "expect": "gated", "files": [
+    {"filename": "tools/pom.xml", "status": "added", "patch": "@@ -0,0 +1 @@\n+<project/>"}
+  ]},
+  {"name": "pom renamed away", "expect": "gated", "files": [
+    {"filename": "app/pom.xml.bak", "previous_filename": "app/pom.xml", "status": "renamed"}
+  ]},
+  {"name": "core pom (core classpath)", "expect": "gated", "files": [
+    {"filename": "core/pom.xml", "status": "modified", "patch": "@@ -1 +1 @@\n-    <version>1</version>\n+    <version>2</version>"}
+  ]},
+  {"name": "gate build parent", "expect": "gated", "files": [{"filename": "build/gates/pom.xml", "status": "modified"}]},
+  {"name": "compiler canary", "expect": "gated", "files": [{"filename": "build/canaries/nullaway/src/main/java/be/kristofs/parcels/canary/NullAwayCanary.java", "status": "modified"}]},
+  {"name": "proof runner", "expect": "gated", "files": [{"filename": "proof/run.sh", "status": "modified"}]},
+  {"name": "proof helper", "expect": "gated", "files": [{"filename": "proof/lib/helpers.sh", "status": "modified"}]},
+  {"name": "proof scenario deleted", "expect": "gated", "files": [{"filename": "proof/scenarios/smoke.sh", "status": "removed"}]},
+  {"name": "lint script", "expect": "gated", "files": [{"filename": "lint/check.sh", "status": "modified"}]},
+  {"name": "workflow", "expect": "gated", "files": [{"filename": ".github/workflows/ci.yml", "status": "modified"}]},
+  {"name": "jvm.config", "expect": "gated", "files": [{"filename": ".mvn/jvm.config", "status": "modified"}]},
+  {"name": "maven wrapper", "expect": "gated", "files": [{"filename": "mvnw", "status": "modified"}]},
+  {"name": "maven wrapper (Windows)", "expect": "gated", "files": [{"filename": "mvnw.cmd", "status": "modified"}]},
+  {"name": "mise.toml", "expect": "gated", "files": [{"filename": "mise.toml", "status": "modified"}]},
+  {"name": "sgconfig.yml", "expect": "gated", "files": [{"filename": "sgconfig.yml", "status": "modified"}]},
+  {"name": "ArchUnit rules", "expect": "gated", "files": [{"filename": "app/src/test/java/be/kristofs/parcels/architecture/LayerRules.java", "status": "modified"}]},
+  {"name": "ArchUnit canary fixture", "expect": "gated", "files": [{"filename": "app/src/test/java/be/kristofs/parcels/core/archfixture/CoreClassUsingSpring.java", "status": "modified"}]},
+  {"name": "root .gitignore", "expect": "gated", "files": [{"filename": ".gitignore", "status": "modified"}]},
+  {"name": "nested .ignore", "expect": "gated", "files": [{"filename": "core/src/.ignore", "status": "added"}]},
+  {"name": "sgignore", "expect": "gated", "files": [{"filename": ".sgignore", "status": "added"}]},
+  {"name": "gitleaks config", "expect": "gated", "files": [{"filename": ".gitleaks.toml", "status": "modified"}]},
+  {"name": "gitleaks ignore", "expect": "gated", "files": [{"filename": ".gitleaksignore", "status": "added"}]},
+  {"name": "thresholds file", "expect": "gated", "files": [{"filename": "app/src/test/resources/mutation-thresholds.json", "status": "added"}]},
+  {"name": "gate file renamed out of a gated path", "expect": "gated", "files": [
+    {"filename": "docs/old-rule.yml", "previous_filename": "lint/rules/001-no-jackson2-imports.yml", "status": "renamed"}
+  ]},
+  {"name": "scenario renamed out of proof/", "expect": "gated", "files": [
+    {"filename": "docs/smoke.sh", "previous_filename": "proof/scenarios/smoke.sh", "status": "renamed"}
+  ]},
+  {"name": "file renamed into a gated path", "expect": "gated", "files": [
+    {"filename": "proof/scenarios/new.sh", "previous_filename": "docs/new.sh", "status": "renamed"}
+  ]}
+]

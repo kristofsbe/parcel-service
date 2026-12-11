@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Compiler canaries: known-bad sources compiled with the gate compiler configuration (inherited
+  from build/gates/pom.xml). Every module must fail to compile with its own check id; see
+  build/canaries/check.sh. Not part of the main reactor.
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>be.kristofs.parcels</groupId>
+    <artifactId>parcel-service-gates</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+    <relativePath>../gates/pom.xml</relativePath>
+  </parent>
+
+  <artifactId>parcel-service-canaries</artifactId>
+  <packaging>pom</packaging>
+  <name>canaries</name>
+
+  <modules>
+    <module>errorprone</module>
+    <module>nullaway</module>
+    <module>warnings</module>
+  </modules>
+</project>

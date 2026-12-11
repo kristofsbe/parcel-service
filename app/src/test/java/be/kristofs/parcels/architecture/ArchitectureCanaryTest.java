@@ -2,13 +2,15 @@ package be.kristofs.parcels.architecture;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import be.kristofs.parcels.adapters.archfixture.AdapterUsingApp;
 import be.kristofs.parcels.core.archfixture.CoreClassUsingSpring;
+import be.kristofs.parcels.core.archfixture.CoreClassUsingSpringByName;
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.lang.EvaluationResult;
 import org.junit.jupiter.api.Test;
 
-/** Proves the layer rules are not vacuous: a known-bad core class must be reported. */
+/** Proves the layer rules are not vacuous: each known-bad fixture must be reported. */
 class ArchitectureCanaryTest {
 
   @Test
@@ -20,5 +22,27 @@ class ArchitectureCanaryTest {
     assertThat(result.hasViolation()).isTrue();
     assertThat(result.getFailureReport().getDetails())
         .anySatisfy(line -> assertThat(line).contains("org.springframework"));
+  }
+
+  @Test
+  void coreRuleReportsFullyQualifiedSpringUseWithoutImport() {
+    JavaClasses bad = new ClassFileImporter().importClasses(CoreClassUsingSpringByName.class);
+
+    EvaluationResult result = LayerRules.CORE_IS_PURE.evaluate(bad);
+
+    assertThat(result.hasViolation()).isTrue();
+    assertThat(result.getFailureReport().getDetails())
+        .anySatisfy(line -> assertThat(line).contains("org.springframework.util.StopWatch"));
+  }
+
+  @Test
+  void adaptersRuleReportsAppDependency() {
+    JavaClasses bad = new ClassFileImporter().importClasses(AdapterUsingApp.class);
+
+    EvaluationResult result = LayerRules.ADAPTERS_DO_NOT_DEPEND_ON_APP.evaluate(bad);
+
+    assertThat(result.hasViolation()).isTrue();
+    assertThat(result.getFailureReport().getDetails())
+        .anySatisfy(line -> assertThat(line).contains("be.kristofs.parcels.app"));
   }
 }

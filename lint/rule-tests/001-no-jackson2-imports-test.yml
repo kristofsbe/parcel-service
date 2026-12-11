@@ -4,7 +4,26 @@ valid:
   - import tools.jackson.databind.json.JsonMapper;
   - import com.fasterxml.jackson.annotation.JsonProperty;
   - import com.fasterxml.jackson.annotation.*;
+  - |
+    class Ok {
+      tools.jackson.databind.ObjectMapper mapper = tools.jackson.databind.json.JsonMapper.builder().build();
+      @com.fasterxml.jackson.annotation.JsonProperty("id") String id;
+    }
 invalid:
   - import com.fasterxml.jackson.databind.ObjectMapper;
   - import com.fasterxml.jackson.core.JsonParser;
   - import static com.fasterxml.jackson.databind.SerializationFeature.INDENT_OUTPUT;
+  - import com.fasterxml.jackson.databind.*;
+  - import static com.fasterxml.jackson.databind.SerializationFeature.*;
+  - |
+    class Bad {
+      com.fasterxml.jackson.databind.ObjectMapper mapper;
+    }
+  - |
+    class Bad {
+      Object mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+    }
+  - |
+    class Bad {
+      Object feature = com.fasterxml.jackson.databind.SerializationFeature.INDENT_OUTPUT;
+    }
