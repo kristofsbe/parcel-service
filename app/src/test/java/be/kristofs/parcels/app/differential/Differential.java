@@ -24,14 +24,23 @@ import java.util.TreeMap;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.locationtech.jts.geom.Coordinate;
+import org.locationtech.jts.geom.Geometry;
+import org.locationtech.jts.geom.GeometryFactory;
 import org.locationtech.jts.geom.LineString;
 import org.locationtech.jts.geom.Polygon;
+import org.locationtech.jts.geom.PrecisionModel;
+import org.locationtech.jts.operation.polygonize.Polygonizer;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * Runs every validate, cut, split-plan and neighbour-cut case through three implementations and
  * compares them on validity, area and split: parcel-geom's published {@code results.json} (the
- * client), core (JTS, the server's domain) and PostGIS (the database). See ADR-012.
+ * client), core (JTS, the server's domain) and PostGIS (the database); accepted splits also against
+ * a JTS polygonize oracle on the unsnapped lines. The polyline cases of {@code fixtures/extra}
+ * (contract v0.4.0) run the same way, with their hand-worked expected values in place of {@code
+ * results.json}. See ADR-012, ADR-017.
  */
 final class Differential {
 
@@ -78,6 +87,9 @@ final class Differential {
 
   private static final double TWO_POW_53 = 0x1p53;
 
+  /** Plain floating factory for the JTS oracle on integer millimetre coordinates. */
+  private static final GeometryFactory MM = new GeometryFactory(new PrecisionModel(), 0);
+
   /** One compared aspect of a case. */
   record Aspect(
       String verdict, String results, String core, String postgis, List<String> problems) {}
@@ -118,6 +130,7 @@ final class Differential {
     int geosMmAreasBeyond2Pow53;
     int pairsChecked;
     int pairsOverlappingInMetres;
+    int polygonizeCompared;
   }
 
   /**
@@ -144,6 +157,15 @@ final class Differential {
   }
 
   Outcome run(JsonNode results, Map<String, JsonNode> cases) throws SQLException {
+    return run(results, cases, Map.of());
+  }
+
+  /**
+   * @param extra the service's own case files keyed {@code extra/<file>} ({@link Corpus#extra});
+   *     only their polyline cases (a line of more than two positions) are compared
+   */
+  Outcome run(JsonNode results, Map<String, JsonNode> cases, Map<String, JsonNode> extra)
+      throws SQLException {
     List<Row> rows = new ArrayList<>();
     List<Skipped> skipped = new ArrayList<>();
     List<String> structural = new ArrayList<>();
@@ -183,7 +205,31 @@ final class Differential {
         rows.add(file.equals("validate.json") ? validate(file, c, r) : split(file, category, c, r));
       }
     }
+    for (Map.Entry<String, JsonNode> e : extra.entrySet()) {
+      String category = e.getValue().path("category").asString();
+      int n = 0;
+      for (JsonNode c : e.getValue().path("cases").values()) {
+        if (isPolyline(c.path("input"))) {
+          n++;
+          rows.add(split(e.getKey(), category, c, c.path("expected")));
+        }
+      }
+      counts.put(e.getKey(), n);
+    }
     return new Outcome(rows, skipped, counts, structural, stats);
+  }
+
+  /** A case with a polyline cut: some line has more than two positions. */
+  static boolean isPolyline(JsonNode input) {
+    if (input.has("line")) {
+      return input.path("line").size() > 2;
+    }
+    for (JsonNode l : input.path("lines").values()) {
+      if (l.size() > 2) {
+        return true;
+      }
+    }
+    return false;
   }
 
   // ---- validate -----------------------------------------------------------------------------
@@ -246,7 +292,8 @@ final class Differential {
           new BigInteger(r.path("area2Mm2").asString()),
           valid.polygon().twiceAreaMm2(),
           f,
-          ring2);
+          ring2,
+          "results.json");
     }
     return new Row(
         file,
@@ -283,6 +330,7 @@ final class Differential {
 
   private Row split(String file, String category, JsonNode c, JsonNode r) throws SQLException {
     String id = c.path("id").asString();
+    String source = source(file);
     JsonNode input = c.path("input");
     GeometryRules rules = rules(input);
     List<List<Pt>> lines = new ArrayList<>();
@@ -322,7 +370,7 @@ final class Differential {
     validity.results = describe(r);
     validity.core = describe(outcome);
     if (!validity.results.equals(validity.core)) {
-      validity.problem("results.json %s, core %s".formatted(validity.results, validity.core));
+      validity.problem("%s %s, core %s".formatted(source, validity.results, validity.core));
     }
     List<String> pgNotes = new ArrayList<>();
     inputFacts.forEach((pid, f) -> {
@@ -354,7 +402,12 @@ final class Differential {
     if (resOk && outcome instanceof SplitOutcome.Split s && targetRow != null) {
       area.applicable = true;
       split.applicable = true;
-      compareSplit(r, s, targetRow, lines, area, split);
+      List<Pt> target = Objects.requireNonNull(parcels.get(targetId));
+      if (r.has("pieces")) {
+        compareSplit(r, s, targetRow, target, lines, area, split, "results.json");
+      } else {
+        compareHandWorked(r, s, targetRow, target, lines, area, split);
+      }
     }
     return new Row(
         file,
@@ -390,13 +443,74 @@ final class Differential {
         : SplitPlanner.plan(valid.polygon(), lines, rules);
   }
 
+  /**
+   * The fixture's hand-worked values (piece count, sorted doubled piece areas, parent area,
+   * inserted points) against core; then the checks of {@link #compareSplit} on core's rings, each
+   * piece with the fixture's area of the same rank.
+   */
+  private void compareHandWorked(
+      JsonNode r,
+      SplitOutcome.Split s,
+      Postgis.Stored originalStored,
+      List<Pt> target,
+      List<List<Pt>> lines,
+      Check area,
+      Check split)
+      throws SQLException {
+    List<Long> coreAreas = new ArrayList<>();
+    s.pieces().forEach(p -> coreAreas.add(p.twiceAreaMm2()));
+    List<Long> sortedCore = new ArrayList<>(coreAreas);
+    Collections.sort(sortedCore);
+    List<Long> want = new ArrayList<>();
+    r.path("pieceAreas2Mm2").values().forEach(a -> want.add(Long.parseLong(a.asString())));
+    Collections.sort(want);
+    if (r.path("pieceCount").asInt() != s.pieces().size() || !want.equals(sortedCore)) {
+      split.problem(
+          "pieces: fixture %d with doubled areas %s, core %d with %s"
+              .formatted(r.path("pieceCount").asInt(), want, s.pieces().size(), sortedCore));
+      return;
+    }
+    List<List<Long>> wantInserted = new ArrayList<>();
+    r.path("inserted")
+        .values()
+        .forEach(p -> wantInserted.add(List.of(p.get(0).longValue(), p.get(1).longValue())));
+    List<List<Long>> coreInserted = new ArrayList<>();
+    s.inserted()
+        .forEach(c ->
+            coreInserted.add(
+                List.of(
+                    Math.round(c.x * CanonicalGrid.SCALE), Math.round(c.y * CanonicalGrid.SCALE))));
+    if (!wantInserted.equals(coreInserted)) {
+      split.problem("inserted: fixture %s, core %s".formatted(wantInserted, coreInserted));
+    }
+    // The shape of a results.json entry, from core's rings and the fixture's areas.
+    ObjectNode same = Corpus.JSON.createObjectNode();
+    ArrayNode pieces = same.putArray("pieces");
+    for (int i = 0; i < s.pieces().size(); i++) {
+      ObjectNode piece = pieces.addObject();
+      ringNode(piece.putArray("ring"), closedMm(s.pieces().get(i).polygon()));
+      piece.put("area2Mm2", Long.toString(want.get(sortedCore.indexOf(coreAreas.get(i)))));
+    }
+    ObjectNode parent = same.putObject("parent");
+    ringNode(parent.putArray("ring"), closedMm(s.parent().polygon()));
+    parent.put("area2Mm2", r.path("parentArea2Mm2").asString());
+    same.putArray("neighbours");
+    compareSplit(same, s, originalStored, target, lines, area, split, "fixture");
+  }
+
+  private static void ringNode(ArrayNode out, List<List<Long>> ring) {
+    ring.forEach(p -> out.addArray().add(p.get(0)).add(p.get(1)));
+  }
+
   private void compareSplit(
       JsonNode r,
       SplitOutcome.Split s,
       Postgis.Stored originalStored,
+      List<Pt> target,
       List<List<Pt>> lines,
       Check area,
-      Check split)
+      Check split,
+      String source)
       throws SQLException {
     List<List<List<Long>>> resPieces = new ArrayList<>();
     r.path("pieces").values().forEach(p -> resPieces.add(canonical(ringOf(p.path("ring")))));
@@ -407,10 +521,10 @@ final class Differential {
 
     // Rings: results.json vs core, vertex for vertex.
     if (!resPieces.equals(corePieces)) {
-      split.problem("piece rings: results.json %s, core %s".formatted(resPieces, corePieces));
+      split.problem("piece rings: %s %s, core %s".formatted(source, resPieces, corePieces));
     }
     if (!resParent.equals(coreParent)) {
-      split.problem("parent ring: results.json %s, core %s".formatted(resParent, coreParent));
+      split.problem("parent ring: %s %s, core %s".formatted(source, resParent, coreParent));
     }
     Map<String, List<List<Long>>> resNeighbours = new LinkedHashMap<>();
     Map<String, BigInteger> resNeighbourAreas = new LinkedHashMap<>();
@@ -469,12 +583,13 @@ final class Differential {
       long core = i < s.pieces().size() ? s.pieces().get(i).twiceAreaMm2() : -1;
       resAreas.add("piece " + i + " " + want);
       coreAreas.add("piece " + i + " " + core);
-      compareArea(area, "piece " + i, want, core, pieceFacts.get(i), resPieces.get(i));
+      compareArea(area, "piece " + i, want, core, pieceFacts.get(i), resPieces.get(i), source);
     }
     BigInteger resParentArea = new BigInteger(r.path("parent").path("area2Mm2").asString());
     resAreas.add("parent " + resParentArea);
     coreAreas.add("parent " + s.parent().twiceAreaMm2());
-    compareArea(area, "parent", resParentArea, s.parent().twiceAreaMm2(), parentFacts, resParent);
+    compareArea(
+        area, "parent", resParentArea, s.parent().twiceAreaMm2(), parentFacts, resParent, source);
     for (SplitOutcome.NeighbourUpdate cn : s.neighbours()) {
       BigInteger want = resNeighbourAreas.get(cn.id());
       Postgis.Facts f = neighbourFacts.get(cn.id());
@@ -485,7 +600,7 @@ final class Differential {
       long core = Area.twiceAreaMm2(cn.polygon());
       resAreas.add("neighbour " + cn.id() + " " + want);
       coreAreas.add("neighbour " + cn.id() + " " + core);
-      compareArea(area, "neighbour " + cn.id(), want, core, f, ring);
+      compareArea(area, "neighbour " + cn.id(), want, core, f, ring, source);
     }
     area.results = String.join(", ", resAreas);
     area.core = String.join(", ", coreAreas);
@@ -568,7 +683,7 @@ final class Differential {
     // ST_Split of the original target by the unsnapped lines: count, areas within the snap bound.
     String blade =
         lines.stream()
-            .map(l -> "(" + l.get(0).mm() + ", " + l.get(1).mm() + ")")
+            .map(l -> l.stream().map(Pt::mm).collect(Collectors.joining(", ", "(", ")")))
             .collect(Collectors.joining(", ", "MULTILINESTRING(", ")"));
     List<Double> pgAreas = pg.splitAreas2(originalStored, blade);
     List<Long> coreSorted = new ArrayList<>();
@@ -603,13 +718,36 @@ final class Differential {
           "ST_Split: %d pieces, max area difference %s doubled mm² (bound %s, %d inserted points)"
               .formatted(pgAreas.size(), fmt(worst), fmt(tol), k));
     }
+    // JTS polygonize of the original target's boundary noded with the unsnapped lines.
+    List<Double> jtsAreas = polygonizeAreas2(target, lines);
+    if (jtsAreas.size() != coreSorted.size()) {
+      split.problem(
+          "JTS polygonize gives %d faces, core %d pieces (areas %s vs %s)"
+              .formatted(jtsAreas.size(), coreSorted.size(), jtsAreas, coreSorted));
+    } else {
+      double worst = 0;
+      for (int i = 0; i < jtsAreas.size(); i++) {
+        worst = Math.max(worst, Math.abs(jtsAreas.get(i) - coreSorted.get(i)));
+      }
+      stats.polygonizeCompared++;
+      if (worst > tol) {
+        split.problem(
+            "JTS polygonize areas %s differ from core %s by %s doubled mm², bound %s"
+                .formatted(jtsAreas, coreSorted, worst, tol));
+      }
+      pgNotes.add(
+          "JTS polygonize: %d faces, max area difference %s doubled mm²"
+              .formatted(jtsAreas.size(), fmt(worst)));
+    }
     split.results = resPieces.size() + " pieces, " + resNeighbours.size() + " neighbours";
     split.core =
         s.pieces().size()
             + " pieces, "
             + s.neighbours().size()
-            + " neighbours; rings equal results.json: "
-            + (resPieces.equals(corePieces) && resParent.equals(coreParent));
+            + (source.equals("results.json")
+                ? " neighbours; rings equal results.json: "
+                    + (resPieces.equals(corePieces) && resParent.equals(coreParent))
+                : " neighbours; PostGIS checks core's rings (the fixture has counts and areas)");
     split.postgis = String.join("; ", pgNotes);
   }
 
@@ -621,15 +759,16 @@ final class Differential {
       BigInteger results,
       long core,
       Postgis.Facts f,
-      List<List<Long>> closedRing) {
+      List<List<Long>> closedRing,
+      String source) {
     if (!results.equals(BigInteger.valueOf(core))) {
-      check.problem("%s: results.json %s, core %s".formatted(label, results, core));
+      check.problem("%s: %s %s, core %s".formatted(label, source, results, core));
     }
     BigInteger exact = f.area2MmExact();
     if (!results.equals(exact)) {
       check.problem(
-          "%s: PostGIS exact (numeric, geom_mm) %s, results.json %s"
-              .formatted(label, exact, results));
+          "%s: PostGIS exact (numeric, geom_mm) %s, %s %s"
+              .formatted(label, exact, source, results));
     }
     double geosTol = geosMmTolerance(closedRing);
     double geosErr =
@@ -641,8 +780,13 @@ final class Differential {
     }
     if (geosErr > geosTol) {
       check.problem(
-          "%s: PostGIS ST_Area(geom_mm) * 2 = %s, results.json %s (allowed %s)"
-              .formatted(label, new BigDecimal(f.area2MmGeos()).toPlainString(), results, geosTol));
+          "%s: PostGIS ST_Area(geom_mm) * 2 = %s, %s %s (allowed %s)"
+              .formatted(
+                  label,
+                  new BigDecimal(f.area2MmGeos()).toPlainString(),
+                  source,
+                  results,
+                  geosTol));
     }
     double metresTol = metresTolerance(closedRing);
     double metresErr = Math.abs(f.area2Metres() - results.doubleValue());
@@ -650,8 +794,8 @@ final class Differential {
     stats.metresAreaMaxRatio = Math.max(stats.metresAreaMaxRatio, metresErr / metresTol);
     if (metresErr > metresTol) {
       check.problem(
-          "%s: PostGIS ST_Area(geom) * 2e6 = %s, results.json %s, off by %s (bound %s)"
-              .formatted(label, f.area2Metres(), results, metresErr, metresTol));
+          "%s: PostGIS ST_Area(geom) * 2e6 = %s, %s %s, off by %s (bound %s)"
+              .formatted(label, f.area2Metres(), source, results, metresErr, metresTol));
     }
     String note =
         "%s exact %s, ST_Area(geom_mm)*2 %s%s, metres off by %s (bound %s)"
@@ -786,7 +930,10 @@ final class Differential {
     @Nullable String expression =
         switch (reason) {
           case "out-of-extent" -> "NOT ST_CoveredBy(l, extent)";
-          case "cut-degenerate-line" -> "ST_Equals(ST_StartPoint(l), ST_EndPoint(l))";
+          case "cut-degenerate-line" ->
+              "EXISTS (SELECT 1 FROM generate_series(1, ST_NumPoints(l) - 1) i"
+                  + " WHERE ST_Equals(ST_PointN(l, i), ST_PointN(l, i + 1)))";
+          case "cut-self-intersects" -> "NOT ST_IsSimple(l) OR ST_IsClosed(l)";
           case "cut-endpoint-inside" ->
               "ST_Contains(t, ST_StartPoint(l)) OR ST_Contains(t, ST_EndPoint(l))";
           case "cut-along-edge" -> "ST_Relate(l, ST_Boundary(t), '1********')";
@@ -804,7 +951,8 @@ final class Differential {
 
   private static String describe(JsonNode r) {
     if (r.path("ok").asBoolean()) {
-      return "ok, " + r.path("pieces").size() + " pieces";
+      int n = r.has("pieceCount") ? r.path("pieceCount").asInt() : r.path("pieces").size();
+      return "ok, " + n + " pieces";
     }
     StringBuilder sb = new StringBuilder("refused: ").append(r.path("reason").asString());
     if (r.has("lineIndex")) {
@@ -975,6 +1123,49 @@ final class Differential {
     }
     return new GeometryRules(
         input.path("minAreaMm2").decimalValue().movePointLeft(6).doubleValue(), 1000);
+  }
+
+  /** Where the expected values come from: parcel-geom's results.json or a hand-worked fixture. */
+  private static String source(String file) {
+    return file.startsWith("extra/") ? "fixture" : "results.json";
+  }
+
+  /**
+   * JTS oracle: doubled areas (mm², ascending) of the faces inside the target of its boundary noded
+   * with the unsnapped lines, polygonized in millimetres (integer doubles, exact predicates).
+   */
+  static List<Double> polygonizeAreas2(List<Pt> target, List<List<Pt>> lines) {
+    Polygon t = MM.createPolygon(mmCoordinates(closed(target)));
+    Geometry noded = t.getExteriorRing();
+    for (List<Pt> l : lines) {
+      noded = noded.union(MM.createLineString(mmCoordinates(l)));
+    }
+    Polygonizer polygonizer = new Polygonizer();
+    polygonizer.add(noded);
+    Geometry faces = polygonizer.getGeometry();
+    List<Double> out = new ArrayList<>();
+    for (int i = 0; i < faces.getNumGeometries(); i++) {
+      Geometry face = faces.getGeometryN(i);
+      if (t.contains(face.getInteriorPoint())) {
+        out.add(2 * face.getArea());
+      }
+    }
+    Collections.sort(out);
+    return out;
+  }
+
+  private static List<Pt> closed(List<Pt> ring) {
+    List<Pt> out = new ArrayList<>(ring);
+    if (!out.get(0).equals(out.get(out.size() - 1))) {
+      out.add(out.get(0));
+    }
+    return out;
+  }
+
+  private static Coordinate[] mmCoordinates(List<Pt> points) {
+    return points.stream()
+        .map(p -> new Coordinate(p.x().doubleValue(), p.y().doubleValue()))
+        .toArray(Coordinate[]::new);
   }
 
   private static @Nullable String text(JsonNode node, String field) {

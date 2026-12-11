@@ -178,8 +178,7 @@ class RequestMappingTest {
     String max = String.join(",", java.util.Collections.nCopies(32, line));
     assertThat(RequestReader.splitPlan(json("{'lines':[" + max + "]}")).lines()).hasSize(32);
     String bent = "{'type':'LineString','coordinates':[[1,2],[3,4],[5,6]]}";
-    assertThat(RequestReader.splitPlan(json("{'lines':[" + bent + "]}")).lines().get(0))
-        .hasSize(3);
+    assertThat(RequestReader.splitPlan(json("{'lines':[" + bent + "]}")).lines().get(0)).hasSize(3);
     String positions64 = String.join(",", java.util.Collections.nCopies(64, "[1,2]"));
     assertThat(
             RequestReader.splitPlan(

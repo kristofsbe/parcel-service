@@ -122,7 +122,10 @@ final class RequestReader {
       JsonNode coordinates = array(required(line, "coordinates", where), where + ".coordinates");
       if (coordinates.size() < 2 || coordinates.size() > SplitPlanner.MAX_LINE_POSITIONS) {
         throw ApiProblem.badRequest(
-            where + ".coordinates must have 2 to " + SplitPlanner.MAX_LINE_POSITIONS + " positions");
+            where
+                + ".coordinates must have 2 to "
+                + SplitPlanner.MAX_LINE_POSITIONS
+                + " positions");
       }
       List<Position> positions = new ArrayList<>();
       for (int i = 0; i < coordinates.size(); i++) {
