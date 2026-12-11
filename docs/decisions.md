@@ -192,3 +192,10 @@ Invariant: no two active parcels in a dataset share interior area (`ST_Intersect
 ## ADR-009 · Proof runner: no wall-clock ordering in the verdict (2026-12-11)
 
 A CI run of the runner self-test went red twice in one second with "summary timestamps are not from this run" on scenarios that were fresh. The verdict required `startedAt >= run start` and `finishedAt >= startedAt`, which assumes a monotonic wall clock; a CI VM clock can step backwards. Freshness is already proven by the unique run id in every summary and by deleting all output for the sha and seed before the run (ADR-006), so the ordering check is dropped. Summaries must still carry both timestamps.
+
+## ADR-011 · API contract v0.3.1 (2026-12-11)
+
+Two contract bugs found by the contract test in the API PR, fixed as a patch (no behaviour change):
+
+- `OverlapGeometry`'s discriminator had no `mapping`, so a validator that enforces discriminators resolved `"Polygon"` to the parcel `Polygon` schema and rejected valid overlap responses. Mapping added: `Polygon` → `OverlapPolygon`, `MultiPolygon` → `OverlapMultiPolygon`.
+- `listParcels` and `getParcel` now declare 400: an unknown `crs` was already a 400 per the description.
