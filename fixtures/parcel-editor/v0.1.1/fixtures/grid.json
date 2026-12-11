@@ -1,0 +1,268 @@
+{
+  "version": "0.1.1",
+  "crs": "EPSG:3812",
+  "crsName": "ETRS89 / Belgian Lambert 2008",
+  "unit": "mm",
+  "metres": {
+    "note": "parcel-service's API uses EPSG:3812 in metres; these fixtures use integer millimetres. 1 mm = 0.001 m.",
+    "mmToMetres": "metres = mm / 1000, written with exactly 3 decimals (e.g. 650058333 mm -> 650058.333 m). Convert as a decimal (BigDecimal.valueOf(mm, 3)), not by floating division.",
+    "metresToMm": "mm = metres * 1000 as a decimal (BigDecimal.movePointRight(3)). A value with more than 3 decimals (other than trailing zeros) is not a grid point and must be refused or snapped explicitly.",
+    "decimals": 3
+  },
+  "coordinates": "Every coordinate is an integer number of millimetres: [x (easting), y (northing)].",
+  "inputShape": {
+    "rule": "Every argument that comes from outside (rings, cut lines, split plan line lists, points, divide targets, options) is checked for shape before it is read. A malformed value gets a reason code, never an exception.",
+    "points": "A point is an array of exactly two numbers, each a safe integer (|v| <= 2^53 - 1) in millimetres. null, undefined, NaN, Infinity, strings, nested arrays and arrays of another length are refused with non-integer-coordinate.",
+    "lines": "A cut line is an array of exactly two points. Anything else (null, one or three points, a malformed point) is refused with non-integer-coordinate. A split plan checks its lines in index order, so a malformed line gives plan-line-invalid with its lineIndex and lineReason non-integer-coordinate unless an earlier line failed first; a plan that is not an array, or is empty, gives plan-empty.",
+    "divideTarget": "An object with mode split-off and a finite number targetMm2, or mode equal-parts and an integer parts. Anything else is divide-invalid-target.",
+    "options": "An options argument that is not an object is ignored (defaults apply). A minAreaMm2 that is not a finite number >= 0 means the default. An angleDeg that is present but not a finite number is divide-invalid-angle.",
+    "sets": "A set is an array of { id: string, polygon } entries whose polygon came from validation. A set that is not an array, or an entry of another shape, is refused with unknown-parcel."
+  },
+  "proj4": "+proj=lcc +lat_0=50.797815 +lon_0=4.35921583333333 +lat_1=49.8333333333333 +lat_2=51.1666666666667 +x_0=649328 +y_0=665262 +ellps=GRS80 +towgs84=0,0,0,0,0,0,0 +units=m +no_defs +type=crs",
+  "proj4WithoutTypeCrs": "+proj=lcc +lat_0=50.797815 +lon_0=4.35921583333333 +lat_1=49.8333333333333 +lat_2=51.1666666666667 +x_0=649328 +y_0=665262 +ellps=GRS80 +towgs84=0,0,0,0,0,0,0 +units=m +no_defs",
+  "proj4Note": "+type=crs is a PROJ marker that declares the string as a CRS; it holds no projection parameter. proj4 (JavaScript) ignores it; some engines reject it (Proj4J 1.4.2 does). Such an engine may drop it and use proj4WithoutTypeCrs, the same definition without the marker. proj4 2.23.0 gives identical doubles for both strings (checked on 200,009 grid points across the extent). The parameters match EPSG:3812 in the EPSG registry.",
+  "extentMm": {
+    "minX": 500000000,
+    "minY": 500000000,
+    "maxX": 810000000,
+    "maxY": 760000000,
+    "inclusive": true,
+    "note": "Covers Belgium (about 2.54-6.41 E, 49.49-51.51 N) with a margin. Coordinates outside are refused as out-of-extent."
+  },
+  "ring": {
+    "encoding": "GeoJSON-like list of [x, y]; outputs are closed (first point repeated last).",
+    "inputs": "Open or closed rings are accepted, in either orientation.",
+    "orientation": "counter-clockwise",
+    "start": "the lexicographically smallest vertex (smallest x, then smallest y)",
+    "collinearVertices": "kept",
+    "consecutiveDuplicates": "removed silently",
+    "holes": "not supported (one exterior ring per parcel)"
+  },
+  "validity": {
+    "checkOrder": [
+      "non-integer-coordinate",
+      "out-of-extent",
+      "too-few-vertices",
+      "duplicate-vertex",
+      "zero-area",
+      "self-intersection"
+    ],
+    "tooFewVertices": "fewer than 3 distinct vertices",
+    "duplicateVertex": "a vertex visited twice, not consecutively (self-touch at a vertex)",
+    "zeroArea": "all vertices collinear",
+    "selfIntersection": "two non-adjacent edges share any point (crossing or touching), or two adjacent edges overlap (spike)",
+    "jts": "On integer rings inside the extent this matches JTS IsValidOp for a polygon shell: self-touching rings are invalid. Fixture cases carry jtsValid where the parcel rule differs (out-of-extent, non-integer)."
+  },
+  "area": {
+    "method": "shoelace over integer vertices; the doubled area is an exact integer",
+    "fields": "area2Mm2 is the doubled area as a decimal string; areaMm2 is area2Mm2 / 2 as a number (a multiple of 0.5)",
+    "note": "Planar area in EPSG:3812, not geodesic area."
+  },
+  "splitConservation": {
+    "vsParentWithInserted": {
+      "toleranceMm2": 0,
+      "rule": "Exact: the sum of the pieces' area2Mm2 equals area2Mm2 of the parent with every inserted boundary vertex. Crossings of plan lines are interior and do not change the parent."
+    },
+    "vsOriginalParent": {
+      "rule": "The parent changes only where snapped vertices are inserted into its boundary. For each original edge P-Q that receives k snapped vertices S_j (exact points I_j on P-Q, |S_j - I_j| <= sqrt(2)/2 mm), the doubled area changes by at most |PQ| * sqrt(2) / 2 when k = 1, and by at most |PQ| * sqrt(2) + (k - 1) / 2 for any k. The total change is at most the sum over edges.",
+      "perEdgeOneVertexDoubledMm2": "|PQ| * sqrt(2) / 2",
+      "perEdgeKVerticesDoubledMm2": "|PQ| * sqrt(2) + (k - 1) / 2",
+      "exactCheckOneVertex": "2 * deltaArea2^2 <= |PQ|^2 (all integers)",
+      "example": "cut.json/snap-moves-slanted-edge: parent area2 17000100000 becomes 17000150000; |PQ| = 104403.7 mm, bound 73825 (change 50000)"
+    },
+    "divide": "Divide by area uses the same cuts, so both rules hold; each piece is also within divideTolerance of its target."
+  },
+  "snapping": {
+    "rule": "round-half-up",
+    "formula": "per axis: floor(v + 1/2), computed exactly from the rational intersection point",
+    "ties": "a value exactly halfway rounds toward +infinity: 50000.5 -> 50001, -0.5 -> 0, -1.5 -> -1",
+    "jts": "Same rule as Java Math.round and JTS PrecisionModel(1.0).makePrecise, applied to the exact value. A double intersection point can be off by an ulp near a tie, so compute the intersection exactly (BigInteger rationals) before rounding. Case cut.json/snap-half-rounds-up has an exact tie.",
+    "appliesTo": "points computed by cuts: cut/boundary intersections and cut/cut crossings. Intersections that are existing vertices are used as is."
+  },
+  "sharedEdgeRule": {
+    "rule": "Each exact point where a cut meets a parcel boundary (a chord end point) and each crossing of two cuts is computed once. A point that is not already a vertex of the target is snapped once with the snapping rule. The resulting vertex goes into every ring whose boundary contains the exact point: both pieces, the parent, and every neighbour that has the exact point strictly inside one of its edges, in the same operation.",
+    "chordEndAtTargetVertex": "A chord end point that is an existing target vertex is not snapped and adds no vertex to the target, but it is still inserted into every neighbour edge that strictly contains it (a T-junction in the input). It is a grid point on that edge, so nothing moves and no area changes; afterwards the neighbour's edge ends where the cut ends (fixtures cut-through-target-vertex-inside-neighbour-edge, plan-through-target-vertex-inside-neighbour-edge, cut-through-vertex-on-neighbour-edge).",
+    "partlySharedEdges": "If a neighbour shares only part of the edge, first insert the end points of the shared part into both edges (each is a vertex of the other ring and lies exactly on the edge, so nothing moves). The snapped vertex then goes into identical edges in both rings. This applies to every target edge that gets a snapped vertex, also when the exact point lies outside the shared part (fixture partly-shared-edge-cut-outside-shared-part).",
+    "which": "A neighbour is affected when an exact chord end point lies strictly inside one of its edges, whether that point is snapped or an existing target vertex. A chord end point that is already a vertex of the neighbour changes nothing in it. Crossings of two cuts lie inside the target and never touch a neighbour.",
+    "validation": "After the operation every ring must be valid and no two interiors may intersect; otherwise the whole operation is refused with cut-snap-invalid.",
+    "fixtures": "neighbour-cut.json"
+  },
+  "minAreaMm2Default": 1000000,
+  "divideTolerance": {
+    "floorMm2": 500000,
+    "perimeterFactorMm": 1,
+    "rule": "toleranceMm2 = max(floorMm2, ceil(perimeter of the parcel in mm * perimeterFactorMm))",
+    "why": "Cut offsets move in steps of at most 1 mm, so the closest offset is within half a step (area error <= cut length * 0.5 mm <= perimeter / 4). Snapping each cut end moves a piece's area by at most sqrt(2) / 4 * (edge length + cut length). Both are bounded by the perimeter, so the closest cut is always within 1 mm * perimeter. The floor keeps small parcels at a 0.5 m2 tolerance.",
+    "direction": "Cut lines run along a primitive integer direction d. angleDeg multiples of 90 are exact; other angles use d = (round(cos * 1e6), round(sin * 1e6)) / gcd. Default: d perpendicular to the longest edge (first in canonical order on a tie).",
+    "side": "The split-off piece (and the first equal part) lies on the side where dx * y - dy * x is smallest.",
+    "equalParts": "n - 1 parallel lines placed for cumulative targets i * area / n on the original parcel, then applied as one split plan; every part must be within the tolerance of area / n.",
+    "normative": "These must match in every implementation: the direction rule, the sweep side, the piece count, every piece valid, area conservation (splitConservation), and each piece within toleranceMm2 of its target (equal parts: of area / n).",
+    "referenceOnly": "The exact cut lines, their endpoints and the exact pieces (rings and areas) are reference output of parcel-geom, which picks the offset whose piece is closest to the target. Several offsets can meet the tolerance: in divide.json/split-off-2500-m2-rectangle the cut at x = 650058333 (piece 41,667 mm wide) and at x = 650058334 (41,666 mm) are both within it. Another implementation may return any cut that meets the normative checks; divide.json pieceAreas2Mm2 values are parcel-geom's reference output."
+  },
+  "wgs84": {
+    "crs": "EPSG:4326, [longitude, latitude] (RFC 7946 order)",
+    "toGrid": "project with the proj4 string above, metres * 1000, then Math.round (round half up)",
+    "fromGrid": "inverse projection, then round degrees to 9 decimals, half up on the binary value (JavaScript toFixed(9); Java new BigDecimal(double).setScale(9, RoundingMode.HALF_UP)). Normative for parcel-geom's own output: roundtrip.json expected.lonLat is exactly what parcel-geom returns.",
+    "decimals": 9,
+    "roundTrip": "toGrid(fromGrid(p)) == p for every integer grid point p inside extentMm",
+    "roundTripFromWgs84": "For any lon/lat inside the extent, toGrid(fromGrid(toGrid(lonLat))) == toGrid(lonLat): once a point is on the grid it stays on the same grid point through any number of WGS84 -> grid -> WGS84 -> grid trips.",
+    "ties": "toGrid: metres * 1000 rounded half toward +infinity (Math.round, same in JavaScript and Java). fromGrid: the binary double rounded to 9 decimals, half up (toFixed(9) / BigDecimal(double).setScale(9, HALF_UP)); Belgian lon/lat are positive, so half up and half toward +infinity agree. A fromGrid value is never near a toGrid tie (it lands within 0.06 mm of the grid point), so small differences between projection engines do not change toGrid.",
+    "whyNine": "1e-9 degree is at most 0.11 mm on the ground in Belgium, so rounding adds at most 0.06 mm and the point still rounds back to the same millimetre. With 8 decimals the error reaches 0.56 mm and the round trip fails for some points.",
+    "crossEngine": {
+      "toleranceDeg": 2e-9,
+      "rule": "Another projection engine (PROJ, Proj4J) passes a roundtrip.json case when (1) its fromGrid(input.grid) is within toleranceDeg of expected.lonLat on each axis, (2) its toGrid of its own fromGrid result equals input.grid exactly, and (3) its toGrid(expected.lonLat) equals input.grid exactly. The grid checks are exact; only the degrees have a tolerance.",
+      "why": "Correct engines differ by about 1e-11 degree before rounding (PROJ 9.8.1 against proj4 2.23.0 on 200,009 grid points: at most 1.3e-11). When the exact value lies that close to a 9-decimal rounding boundary, the rounded values differ by one unit of 1e-9; that happens for about 1% of points, including roundtrip.json/extent-min-corner (PROJ 49.293475017, proj4 49.293475016). As doubles, two adjacent 9-decimal values can differ by slightly more than 1e-9, so the tolerance is 2e-9. A value within 2e-9 degree of expected.lonLat is within 2.5e-9 degree of the exact inverse, which is at most 0.28 mm on the ground in the extent, so it still rounds back to the same millimetre; checks (2) and (3) confirm that exactly."
+    }
+  },
+  "checkOrder": {
+    "description": "When several checks fail, the first in this order is reported. A line in the form 'then ...' names a phase rather than one code.",
+    "validate": [
+      "non-integer-coordinate",
+      "out-of-extent",
+      "too-few-vertices",
+      "duplicate-vertex",
+      "zero-area",
+      "self-intersection"
+    ],
+    "cut": [
+      "non-integer-coordinate",
+      "out-of-extent",
+      "cut-degenerate-line",
+      "cut-endpoint-inside",
+      "cut-along-edge",
+      "cut-misses-parcel",
+      "cut-more-than-two-pieces",
+      "cut-snap-invalid",
+      "piece-below-minimum-area"
+    ],
+    "splitPlan": [
+      "plan-empty",
+      "plan-line-invalid",
+      "plan-duplicate-line",
+      "cut-snap-invalid",
+      "piece-below-minimum-area"
+    ],
+    "set": [
+      "duplicate-parcel-id",
+      "unknown-parcel",
+      "set-overlap",
+      "then checkOrder.cut for one line (cutInSet) or checkOrder.splitPlan for a plan (splitPlanInSet). cut-snap-invalid covers the pieces, the parent and every neighbour after snapping, and always comes before piece-below-minimum-area. In a plan, plan-line-invalid checks each line as a cut of the target alone, minimum area included."
+    ],
+    "divide": [
+      "divide-invalid-target",
+      "divide-invalid-angle",
+      "then the first failure the search meets: divide-angle-not-possible, cut-snap-invalid or divide-tolerance-not-met (no fixed order among them)",
+      "then the final cut or split plan: cut-snap-invalid before piece-below-minimum-area"
+    ]
+  },
+  "reasonCodes": {
+    "non-integer-coordinate": {
+      "usedBy": "validate, cut",
+      "meaning": "A coordinate is not a safe integer number of millimetres (or a point is not two numbers, or a line is not two points)."
+    },
+    "out-of-extent": {
+      "usedBy": "validate, cut",
+      "meaning": "A point lies outside extentMm."
+    },
+    "too-few-vertices": {
+      "usedBy": "validate",
+      "meaning": "Fewer than 3 distinct vertices."
+    },
+    "duplicate-vertex": {
+      "usedBy": "validate",
+      "meaning": "A vertex is visited twice, not consecutively (the ring touches itself at a vertex)."
+    },
+    "zero-area": {
+      "usedBy": "validate",
+      "meaning": "All vertices are collinear."
+    },
+    "self-intersection": {
+      "usedBy": "validate",
+      "meaning": "Two non-adjacent edges cross or touch, or two adjacent edges fold back over each other (spike)."
+    },
+    "cut-degenerate-line": {
+      "usedBy": "cut",
+      "meaning": "The two endpoints of the cut line are the same point."
+    },
+    "cut-endpoint-inside": {
+      "usedBy": "cut",
+      "meaning": "A cut endpoint lies strictly inside the parcel; endpoints must be outside or on the boundary."
+    },
+    "cut-along-edge": {
+      "usedBy": "cut",
+      "meaning": "The cut line overlaps a boundary edge over a positive length."
+    },
+    "cut-misses-parcel": {
+      "usedBy": "cut",
+      "meaning": "The cut line does not pass through the parcel interior."
+    },
+    "cut-more-than-two-pieces": {
+      "usedBy": "cut",
+      "meaning": "The cut line passes through the interior more than once, so it would make three or more pieces."
+    },
+    "cut-snap-invalid": {
+      "usedBy": "cut, split plan, set, divide",
+      "meaning": "After snapping, a piece, the parent or a neighbour would be invalid, or two of them would overlap."
+    },
+    "piece-below-minimum-area": {
+      "usedBy": "cut, split plan, set, divide",
+      "meaning": "A resulting piece is smaller than the minimum area."
+    },
+    "plan-empty": {
+      "usedBy": "split plan",
+      "meaning": "The split plan has no lines."
+    },
+    "plan-line-invalid": {
+      "usedBy": "split plan",
+      "meaning": "One line is not a valid two-piece cut of the original parcel; lineIndex and lineReason name it."
+    },
+    "plan-duplicate-line": {
+      "usedBy": "split plan",
+      "meaning": "Two lines cut along the same chord of the parcel (identical or overlapping collinear lines)."
+    },
+    "unknown-parcel": {
+      "usedBy": "set",
+      "meaning": "The target id is not in the set, or the set is not a list of { id, polygon } parcels."
+    },
+    "duplicate-parcel-id": {
+      "usedBy": "set",
+      "meaning": "Two parcels in the set have the same id."
+    },
+    "set-overlap": {
+      "usedBy": "set",
+      "meaning": "The input set already contains two parcels whose interiors intersect."
+    },
+    "divide-invalid-target": {
+      "usedBy": "divide",
+      "meaning": "The target area is not between 0 and the parcel area, or parts is not an integer from 2 to 1000."
+    },
+    "divide-invalid-angle": {
+      "usedBy": "divide",
+      "meaning": "The angle is not a finite number."
+    },
+    "divide-angle-not-possible": {
+      "usedBy": "divide",
+      "meaning": "A cut at this angle would cross the parcel more than once (concave parcel); choose another angle."
+    },
+    "divide-tolerance-not-met": {
+      "usedBy": "divide",
+      "meaning": "No cut at this angle gets within the tolerance of the target."
+    },
+    "geojson-invalid": {
+      "usedBy": "parse",
+      "meaning": "Not a GeoJSON Polygon (or a Feature holding one) with finite [lon, lat] positions and at least 4 positions."
+    },
+    "grid-json-invalid": {
+      "usedBy": "parse",
+      "meaning": "Not a grid-JSON object { crs: \"EPSG:3812\", unit: \"mm\", ring: [[x, y], ...] }."
+    },
+    "not-closed": {
+      "usedBy": "parse",
+      "meaning": "The first and last positions of a GeoJSON ring differ."
+    },
+    "holes-not-supported": {
+      "usedBy": "parse",
+      "meaning": "The polygon has interior rings; parcels have no holes."
+    }
+  }
+}

@@ -1,0 +1,251 @@
+{
+  "$schema": "./schema/fixtures.schema.json",
+  "version": "0.1.1",
+  "category": "divide",
+  "cases": [
+    {
+      "id": "split-off-2500-m2-rectangle",
+      "description": "Split 2,500 m² off a 100 m x 60 m field. Default angle: cuts perpendicular to the 100 m edge. Width 41,667 mm is the closest offset (41,666.67 exact).",
+      "input": {
+        "ring": [
+          [650000000, 670000000],
+          [650100000, 670000000],
+          [650100000, 670060000],
+          [650000000, 670060000],
+          [650000000, 670000000]
+        ],
+        "target": {
+          "mode": "split-off",
+          "targetMm2": 2500000000
+        }
+      },
+      "expected": {
+        "ok": true,
+        "pieceCount": 2,
+        "targetsMm2": [2500000000],
+        "toleranceMm2": 500000,
+        "pieceAreas2Mm2": ["5000040000", "6999960000"]
+      }
+    },
+    {
+      "id": "split-off-2500-m2-slanted-field",
+      "description": "Split 2,500 m² off a four-sided field with no right angles.",
+      "input": {
+        "ring": [
+          [650000000, 670000000],
+          [650120000, 670010000],
+          [650110000, 670070000],
+          [649995000, 670055000],
+          [650000000, 670000000]
+        ],
+        "target": {
+          "mode": "split-off",
+          "targetMm2": 2500000000
+        }
+      },
+      "expected": {
+        "ok": true,
+        "pieceCount": 2,
+        "targetsMm2": [2500000000],
+        "toleranceMm2": 500000
+      }
+    },
+    {
+      "id": "split-off-at-45-degrees",
+      "description": "Split a 1,250 m² corner triangle off a square with cuts at 45 degrees; the exact line passes through grid points.",
+      "input": {
+        "ring": [
+          [650000000, 670000000],
+          [650100000, 670000000],
+          [650100000, 670100000],
+          [650000000, 670100000],
+          [650000000, 670000000]
+        ],
+        "target": {
+          "mode": "split-off",
+          "targetMm2": 1250000000
+        },
+        "angleDeg": 45
+      },
+      "expected": {
+        "ok": true,
+        "pieceCount": 2,
+        "targetsMm2": [1250000000],
+        "toleranceMm2": 500000,
+        "pieceAreas2Mm2": ["2500000000", "17500000000"]
+      }
+    },
+    {
+      "id": "four-equal-parts",
+      "description": "200 m x 50 m field into four equal parts of 2,500 m².",
+      "input": {
+        "ring": [
+          [650000000, 670000000],
+          [650200000, 670000000],
+          [650200000, 670050000],
+          [650000000, 670050000],
+          [650000000, 670000000]
+        ],
+        "target": {
+          "mode": "equal-parts",
+          "parts": 4
+        }
+      },
+      "expected": {
+        "ok": true,
+        "pieceCount": 4,
+        "targetsMm2": [2500000000, 2500000000, 2500000000, 2500000000],
+        "toleranceMm2": 500000,
+        "pieceAreas2Mm2": ["5000000000", "5000000000", "5000000000", "5000000000"]
+      }
+    },
+    {
+      "id": "three-equal-parts",
+      "description": "100 m x 60 m field into three parts; cuts at the closest offsets 33,333 and 66,667 mm.",
+      "input": {
+        "ring": [
+          [650000000, 670000000],
+          [650100000, 670000000],
+          [650100000, 670060000],
+          [650000000, 670060000],
+          [650000000, 670000000]
+        ],
+        "target": {
+          "mode": "equal-parts",
+          "parts": 3
+        }
+      },
+      "expected": {
+        "ok": true,
+        "pieceCount": 3,
+        "targetsMm2": [2000000000, 2000000000, 2000000000],
+        "toleranceMm2": 500000,
+        "pieceAreas2Mm2": ["3999960000", "3999960000", "4000080000"]
+      }
+    },
+    {
+      "id": "four-equal-parts-l-shape",
+      "description": "L-shaped field into four equal parts with vertical cuts (each cut crosses once).",
+      "input": {
+        "ring": [
+          [650000000, 670000000],
+          [650100000, 670000000],
+          [650100000, 670040000],
+          [650040000, 670040000],
+          [650040000, 670100000],
+          [650000000, 670100000],
+          [650000000, 670000000]
+        ],
+        "target": {
+          "mode": "equal-parts",
+          "parts": 4
+        },
+        "angleDeg": 90
+      },
+      "expected": {
+        "ok": true,
+        "pieceCount": 4,
+        "targetsMm2": [1600000000, 1600000000, 1600000000, 1600000000],
+        "toleranceMm2": 500000,
+        "pieceAreas2Mm2": ["3200000000", "3200000000", "3200000000", "3200000000"]
+      }
+    },
+    {
+      "id": "concave-angle-not-possible",
+      "description": "Split 3,000 m² off a U with horizontal cuts: the cut has to pass through both arms.",
+      "input": {
+        "ring": [
+          [650000000, 670000000],
+          [650090000, 670000000],
+          [650090000, 670060000],
+          [650060000, 670060000],
+          [650060000, 670020000],
+          [650030000, 670020000],
+          [650030000, 670060000],
+          [650000000, 670060000],
+          [650000000, 670000000]
+        ],
+        "target": {
+          "mode": "split-off",
+          "targetMm2": 3000000000
+        },
+        "angleDeg": 0
+      },
+      "expected": {
+        "ok": false,
+        "reason": "divide-angle-not-possible"
+      }
+    },
+    {
+      "id": "concave-other-angle-works",
+      "description": "Same U, vertical cuts: 1,000 m² comes off the east arm (width 16,667 mm).",
+      "input": {
+        "ring": [
+          [650000000, 670000000],
+          [650090000, 670000000],
+          [650090000, 670060000],
+          [650060000, 670060000],
+          [650060000, 670020000],
+          [650030000, 670020000],
+          [650030000, 670060000],
+          [650000000, 670060000],
+          [650000000, 670000000]
+        ],
+        "target": {
+          "mode": "split-off",
+          "targetMm2": 1000000000
+        },
+        "angleDeg": 90
+      },
+      "expected": {
+        "ok": true,
+        "pieceCount": 2,
+        "targetsMm2": [1000000000],
+        "toleranceMm2": 500000,
+        "pieceAreas2Mm2": ["2000040000", "6399960000"]
+      }
+    },
+    {
+      "id": "target-too-large",
+      "description": "Target equals the whole parcel.",
+      "input": {
+        "ring": [
+          [650000000, 670000000],
+          [650100000, 670000000],
+          [650100000, 670060000],
+          [650000000, 670060000],
+          [650000000, 670000000]
+        ],
+        "target": {
+          "mode": "split-off",
+          "targetMm2": 6000000000
+        }
+      },
+      "expected": {
+        "ok": false,
+        "reason": "divide-invalid-target"
+      }
+    },
+    {
+      "id": "one-part",
+      "description": "Equal parts needs at least two parts.",
+      "input": {
+        "ring": [
+          [650000000, 670000000],
+          [650100000, 670000000],
+          [650100000, 670060000],
+          [650000000, 670060000],
+          [650000000, 670000000]
+        ],
+        "target": {
+          "mode": "equal-parts",
+          "parts": 1
+        }
+      },
+      "expected": {
+        "ok": false,
+        "reason": "divide-invalid-target"
+      }
+    }
+  ]
+}

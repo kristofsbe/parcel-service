@@ -1,0 +1,25 @@
+{
+  "version": "0.1.0",
+  "category": "split-plan",
+  "note": "parcel-service additions in the format of parcel-editor fixtures v0.1.0. Expected values worked out by hand.",
+  "cases": [
+    {
+      "id": "two-lines-from-one-boundary-point",
+      "description": "Both lines start at the middle of the bottom edge and end in the top corners: three triangles; the shared point is inserted once.",
+      "input": {
+        "ring": [[650000000, 670000000], [650100000, 670000000], [650100000, 670100000], [650000000, 670100000], [650000000, 670000000]],
+        "lines": [[[650050000, 670000000], [650000000, 670100000]], [[650050000, 670000000], [650100000, 670100000]]]
+      },
+      "expected": { "ok": true, "pieceCount": 3, "pieceAreas2Mm2": ["5000000000", "5000000000", "10000000000"], "parentArea2Mm2": "20000000000", "inserted": [[650050000, 670000000]] }
+    },
+    {
+      "id": "collinear-lines-different-chords",
+      "description": "Two collinear lines through the two arms of a U, each crossing one arm only: different chords, not duplicates.",
+      "input": {
+        "ring": [[650000000, 670000000], [650090000, 670000000], [650090000, 670060000], [650060000, 670060000], [650060000, 670020000], [650030000, 670020000], [650030000, 670060000], [650000000, 670060000], [650000000, 670000000]],
+        "lines": [[[649990000, 670040000], [650045000, 670040000]], [[650045000, 670040000], [650100000, 670040000]]]
+      },
+      "expected": { "ok": true, "pieceCount": 3, "pieceAreas2Mm2": ["1200000000", "1200000000", "6000000000"], "parentArea2Mm2": "8400000000", "inserted": [[650000000, 670040000], [650030000, 670040000], [650060000, 670040000], [650090000, 670040000]] }
+    }
+  ]
+}

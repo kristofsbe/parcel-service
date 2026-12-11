@@ -1,0 +1,25 @@
+{
+  "version": "0.1.0",
+  "category": "validate",
+  "note": "parcel-service additions in the format of parcel-editor fixtures v0.1.0. Expected values worked out by hand.",
+  "cases": [
+    {
+      "id": "sub-millimetre-coordinate-refused",
+      "description": "0.4 mm off the grid: validate refuses it (the API snaps input explicitly before validating).",
+      "input": { "ring": [[650000000.4, 670000000], [650100000, 670000000], [650100000, 670100000], [650000000, 670100000], [650000000.4, 670000000]] },
+      "expected": { "ok": false, "reason": "non-integer-coordinate", "jtsValid": true }
+    },
+    {
+      "id": "extent-upper-corner",
+      "description": "Square touching the upper-right corner of the extent (bounds are inclusive).",
+      "input": { "ring": [[809900000, 759900000], [810000000, 759900000], [810000000, 760000000], [809900000, 760000000], [809900000, 759900000]] },
+      "expected": { "ok": true, "area2Mm2": "20000000000", "areaMm2": 10000000000, "vertexCount": 4, "ring": [[809900000, 759900000], [810000000, 759900000], [810000000, 760000000], [809900000, 760000000], [809900000, 759900000]], "jtsValid": true }
+    },
+    {
+      "id": "one-millimetre-above-extent",
+      "description": "Top edge 1 mm above maxY.",
+      "input": { "ring": [[650000000, 759900001], [650100000, 759900001], [650100000, 760000001], [650000000, 760000001], [650000000, 759900001]] },
+      "expected": { "ok": false, "reason": "out-of-extent", "jtsValid": true }
+    }
+  ]
+}

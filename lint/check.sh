@@ -151,4 +151,7 @@ for pom in "${module_poms[@]}"; do
   [[ "$got" == "$module_parent" ]] || fail "$pom: parent must be $module_parent, found '$got'"
 done
 
+# 8. Pinned parcel-editor fixtures: hashes and committed tree match the release.
+lint/fixtures-pin.sh || status=1
+
 exit "$status"

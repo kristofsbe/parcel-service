@@ -1,0 +1,674 @@
+{
+  "$schema": "./schema/fixtures.schema.json",
+  "version": "0.1.1",
+  "category": "validate",
+  "cases": [
+    {
+      "id": "square-ccw",
+      "description": "100 m square, counter-clockwise, closed.",
+      "input": {
+        "ring": [
+          [650000000, 670000000],
+          [650100000, 670000000],
+          [650100000, 670100000],
+          [650000000, 670100000],
+          [650000000, 670000000]
+        ]
+      },
+      "expected": {
+        "ok": true,
+        "area2Mm2": "20000000000",
+        "areaMm2": 10000000000,
+        "vertexCount": 4,
+        "ring": [
+          [650000000, 670000000],
+          [650100000, 670000000],
+          [650100000, 670100000],
+          [650000000, 670100000],
+          [650000000, 670000000]
+        ],
+        "jtsValid": true
+      }
+    },
+    {
+      "id": "square-cw",
+      "description": "Same square, clockwise, starting at the top-right corner; canonical form is counter-clockwise from the lowest-left vertex.",
+      "input": {
+        "ring": [
+          [650100000, 670100000],
+          [650100000, 670000000],
+          [650000000, 670000000],
+          [650000000, 670100000],
+          [650100000, 670100000]
+        ]
+      },
+      "expected": {
+        "ok": true,
+        "area2Mm2": "20000000000",
+        "areaMm2": 10000000000,
+        "vertexCount": 4,
+        "ring": [
+          [650000000, 670000000],
+          [650100000, 670000000],
+          [650100000, 670100000],
+          [650000000, 670100000],
+          [650000000, 670000000]
+        ],
+        "jtsValid": true
+      }
+    },
+    {
+      "id": "square-open-ring",
+      "description": "Open ring (no repeated closing point) is accepted and closed.",
+      "input": {
+        "ring": [
+          [650000000, 670000000],
+          [650100000, 670000000],
+          [650100000, 670100000],
+          [650000000, 670100000]
+        ]
+      },
+      "expected": {
+        "ok": true,
+        "area2Mm2": "20000000000",
+        "areaMm2": 10000000000,
+        "vertexCount": 4,
+        "ring": [
+          [650000000, 670000000],
+          [650100000, 670000000],
+          [650100000, 670100000],
+          [650000000, 670100000],
+          [650000000, 670000000]
+        ],
+        "jtsValid": true
+      }
+    },
+    {
+      "id": "rectangle-start-elsewhere",
+      "description": "80 m x 50 m rectangle starting at its third corner.",
+      "input": {
+        "ring": [
+          [650080000, 670050000],
+          [650000000, 670050000],
+          [650000000, 670000000],
+          [650080000, 670000000],
+          [650080000, 670050000]
+        ]
+      },
+      "expected": {
+        "ok": true,
+        "area2Mm2": "8000000000",
+        "areaMm2": 4000000000,
+        "vertexCount": 4,
+        "ring": [
+          [650000000, 670000000],
+          [650080000, 670000000],
+          [650080000, 670050000],
+          [650000000, 670050000],
+          [650000000, 670000000]
+        ],
+        "jtsValid": true
+      }
+    },
+    {
+      "id": "triangle",
+      "description": "Right triangle with legs 80 m and 60 m.",
+      "input": {
+        "ring": [
+          [650000000, 670000000],
+          [650080000, 670000000],
+          [650000000, 670060000],
+          [650000000, 670000000]
+        ]
+      },
+      "expected": {
+        "ok": true,
+        "area2Mm2": "4800000000",
+        "areaMm2": 2400000000,
+        "vertexCount": 3,
+        "jtsValid": true
+      }
+    },
+    {
+      "id": "l-shape",
+      "description": "Concave L-shaped field.",
+      "input": {
+        "ring": [
+          [650000000, 670000000],
+          [650100000, 670000000],
+          [650100000, 670040000],
+          [650040000, 670040000],
+          [650040000, 670100000],
+          [650000000, 670100000],
+          [650000000, 670000000]
+        ]
+      },
+      "expected": {
+        "ok": true,
+        "area2Mm2": "12800000000",
+        "areaMm2": 6400000000,
+        "vertexCount": 6,
+        "jtsValid": true
+      }
+    },
+    {
+      "id": "u-shape",
+      "description": "Concave U-shaped field.",
+      "input": {
+        "ring": [
+          [650000000, 670000000],
+          [650090000, 670000000],
+          [650090000, 670060000],
+          [650060000, 670060000],
+          [650060000, 670020000],
+          [650030000, 670020000],
+          [650030000, 670060000],
+          [650000000, 670060000],
+          [650000000, 670000000]
+        ]
+      },
+      "expected": {
+        "ok": true,
+        "area2Mm2": "8400000000",
+        "areaMm2": 4200000000,
+        "vertexCount": 8,
+        "jtsValid": true
+      }
+    },
+    {
+      "id": "collinear-vertex-kept",
+      "description": "A vertex in the middle of a straight edge is kept.",
+      "input": {
+        "ring": [
+          [650000000, 670000000],
+          [650050000, 670000000],
+          [650100000, 670000000],
+          [650100000, 670100000],
+          [650000000, 670100000],
+          [650000000, 670000000]
+        ]
+      },
+      "expected": {
+        "ok": true,
+        "area2Mm2": "20000000000",
+        "areaMm2": 10000000000,
+        "vertexCount": 5,
+        "jtsValid": true
+      }
+    },
+    {
+      "id": "consecutive-duplicate-removed",
+      "description": "A vertex repeated consecutively is removed silently (JTS also accepts repeated points).",
+      "input": {
+        "ring": [
+          [650000000, 670000000],
+          [650100000, 670000000],
+          [650100000, 670000000],
+          [650100000, 670100000],
+          [650000000, 670100000],
+          [650000000, 670000000]
+        ]
+      },
+      "expected": {
+        "ok": true,
+        "area2Mm2": "20000000000",
+        "areaMm2": 10000000000,
+        "vertexCount": 4,
+        "ring": [
+          [650000000, 670000000],
+          [650100000, 670000000],
+          [650100000, 670100000],
+          [650000000, 670100000],
+          [650000000, 670000000]
+        ],
+        "jtsValid": true
+      }
+    },
+    {
+      "id": "closing-point-repeated-twice",
+      "description": "Closing point repeated twice; treated as one.",
+      "input": {
+        "ring": [
+          [650000000, 670000000],
+          [650100000, 670000000],
+          [650100000, 670100000],
+          [650000000, 670100000],
+          [650000000, 670000000],
+          [650000000, 670000000]
+        ]
+      },
+      "expected": {
+        "ok": true,
+        "area2Mm2": "20000000000",
+        "areaMm2": 10000000000,
+        "vertexCount": 4,
+        "ring": [
+          [650000000, 670000000],
+          [650100000, 670000000],
+          [650100000, 670100000],
+          [650000000, 670100000],
+          [650000000, 670000000]
+        ],
+        "jtsValid": true
+      }
+    },
+    {
+      "id": "staircase-22-vertices",
+      "description": "Staircase with ten 10 m steps, 22 vertices.",
+      "input": {
+        "ring": [
+          [650000000, 670000000],
+          [650100000, 670000000],
+          [650100000, 670010000],
+          [650090000, 670010000],
+          [650090000, 670020000],
+          [650080000, 670020000],
+          [650080000, 670030000],
+          [650070000, 670030000],
+          [650070000, 670040000],
+          [650060000, 670040000],
+          [650060000, 670050000],
+          [650050000, 670050000],
+          [650050000, 670060000],
+          [650040000, 670060000],
+          [650040000, 670070000],
+          [650030000, 670070000],
+          [650030000, 670080000],
+          [650020000, 670080000],
+          [650020000, 670090000],
+          [650010000, 670090000],
+          [650010000, 670100000],
+          [650000000, 670100000],
+          [650000000, 670000000]
+        ]
+      },
+      "expected": {
+        "ok": true,
+        "area2Mm2": "11000000000",
+        "areaMm2": 5500000000,
+        "vertexCount": 22,
+        "jtsValid": true
+      }
+    },
+    {
+      "id": "thin-sliver-1mm",
+      "description": "Triangle 100 m long and 1 mm high is valid.",
+      "input": {
+        "ring": [
+          [650000000, 670000000],
+          [650100000, 670000000],
+          [650050000, 670000001],
+          [650000000, 670000000]
+        ]
+      },
+      "expected": {
+        "ok": true,
+        "area2Mm2": "100000",
+        "areaMm2": 50000,
+        "vertexCount": 3,
+        "jtsValid": true
+      }
+    },
+    {
+      "id": "vertex-1mm-from-edge",
+      "description": "A reflex vertex 1 mm above the opposite edge does not touch it.",
+      "input": {
+        "ring": [
+          [650000000, 670000000],
+          [650100000, 670000000],
+          [650100000, 670100000],
+          [650050000, 670000001],
+          [650000000, 670100000],
+          [650000000, 670000000]
+        ]
+      },
+      "expected": {
+        "ok": true,
+        "area2Mm2": "10000100000",
+        "areaMm2": 5000050000,
+        "vertexCount": 5,
+        "jtsValid": true
+      }
+    },
+    {
+      "id": "extent-corner",
+      "description": "Square touching the lower-left corner of the grid extent (bounds are inclusive).",
+      "input": {
+        "ring": [
+          [500000000, 500000000],
+          [500100000, 500000000],
+          [500100000, 500100000],
+          [500000000, 500100000],
+          [500000000, 500000000]
+        ]
+      },
+      "expected": {
+        "ok": true,
+        "area2Mm2": "20000000000",
+        "areaMm2": 10000000000,
+        "vertexCount": 4,
+        "jtsValid": true
+      }
+    },
+    {
+      "id": "exact-nearly-collinear-triangle",
+      "description": "Triangle 377 km long with doubled area 1 mm²; a plain double cross product returns 0 here.",
+      "input": {
+        "ring": [
+          [510000000, 510000000],
+          [799999901, 749999999],
+          [607490380, 590681721],
+          [510000000, 510000000]
+        ]
+      },
+      "expected": {
+        "ok": true,
+        "area2Mm2": "1",
+        "areaMm2": 0.5,
+        "vertexCount": 3,
+        "ring": [
+          [510000000, 510000000],
+          [799999901, 749999999],
+          [607490380, 590681721],
+          [510000000, 510000000]
+        ],
+        "jtsValid": true
+      }
+    },
+    {
+      "id": "exact-long-edge-near-miss",
+      "description": "Vertex 1 mm (vertically) above a 368 km edge: valid.",
+      "input": {
+        "ring": [
+          [510000000, 510000000],
+          [799999971, 739999977],
+          [799999971, 749999977],
+          [655000029, 625000024],
+          [510000000, 520000000],
+          [510000000, 510000000]
+        ]
+      },
+      "expected": {
+        "ok": true,
+        "area2Mm2": "2899999999999971",
+        "areaMm2": 1449999999999985.5,
+        "vertexCount": 5,
+        "jtsValid": true
+      }
+    },
+    {
+      "id": "exact-long-edge-touch",
+      "description": "Vertex exactly on a 368 km edge: self-touch.",
+      "input": {
+        "ring": [
+          [510000000, 510000000],
+          [799999971, 739999977],
+          [799999971, 749999977],
+          [655000029, 625000023],
+          [510000000, 520000000],
+          [510000000, 510000000]
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "reason": "self-intersection",
+        "jtsValid": false
+      }
+    },
+    {
+      "id": "exact-long-edge-cross",
+      "description": "Vertex 1 mm below a 368 km edge: the ring crosses itself.",
+      "input": {
+        "ring": [
+          [510000000, 510000000],
+          [799999971, 739999977],
+          [799999971, 749999977],
+          [655000029, 625000022],
+          [510000000, 520000000],
+          [510000000, 510000000]
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "reason": "self-intersection",
+        "jtsValid": false
+      }
+    },
+    {
+      "id": "bowtie",
+      "description": "Bow tie: two edges cross in the middle.",
+      "input": {
+        "ring": [
+          [650000000, 670000000],
+          [650100000, 670100000],
+          [650100000, 670000000],
+          [650000000, 670100000],
+          [650000000, 670000000]
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "reason": "self-intersection",
+        "jtsValid": false
+      }
+    },
+    {
+      "id": "bowtie-off-grid-crossing",
+      "description": "Bow tie whose crossing point is not a grid point.",
+      "input": {
+        "ring": [
+          [650000000, 670000000],
+          [650100000, 670030001],
+          [650100000, 670000000],
+          [650000000, 670030000],
+          [650000000, 670000000]
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "reason": "self-intersection",
+        "jtsValid": false
+      }
+    },
+    {
+      "id": "spike",
+      "description": "Edge runs out 50 m past a corner and folds back along itself.",
+      "input": {
+        "ring": [
+          [650000000, 670000000],
+          [650150000, 670000000],
+          [650100000, 670000000],
+          [650100000, 670100000],
+          [650000000, 670100000],
+          [650000000, 670000000]
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "reason": "self-intersection",
+        "jtsValid": false
+      }
+    },
+    {
+      "id": "spike-at-closing-vertex",
+      "description": "The fold-back happens across the closing vertex.",
+      "input": {
+        "ring": [
+          [650100000, 670000000],
+          [650100000, 670100000],
+          [650000000, 670100000],
+          [650000000, 670000000],
+          [650150000, 670000000],
+          [650100000, 670000000]
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "reason": "self-intersection",
+        "jtsValid": false
+      }
+    },
+    {
+      "id": "self-touch-vertex-on-edge",
+      "description": "A vertex lies on another edge (self-touching ring).",
+      "input": {
+        "ring": [
+          [650000000, 670000000],
+          [650100000, 670000000],
+          [650100000, 670100000],
+          [650050000, 670000000],
+          [650000000, 670100000],
+          [650000000, 670000000]
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "reason": "self-intersection",
+        "jtsValid": false
+      }
+    },
+    {
+      "id": "repeated-vertex-figure-eight",
+      "description": "Two squares joined at one vertex that the ring visits twice.",
+      "input": {
+        "ring": [
+          [650000000, 670000000],
+          [650050000, 670000000],
+          [650050000, 670050000],
+          [650100000, 670050000],
+          [650100000, 670100000],
+          [650050000, 670100000],
+          [650050000, 670050000],
+          [650000000, 670050000],
+          [650000000, 670000000]
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "reason": "duplicate-vertex",
+        "jtsValid": false
+      }
+    },
+    {
+      "id": "collinear-overlap-non-adjacent",
+      "description": "Two non-adjacent edges overlap along the bottom line.",
+      "input": {
+        "ring": [
+          [650000000, 670000000],
+          [650100000, 670000000],
+          [650100000, 670100000],
+          [650060000, 670100000],
+          [650060000, 670000000],
+          [650040000, 670000000],
+          [650040000, 670100000],
+          [650000000, 670100000],
+          [650000000, 670000000]
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "reason": "self-intersection",
+        "jtsValid": false
+      }
+    },
+    {
+      "id": "too-few-two-points",
+      "description": "Only two distinct points.",
+      "input": {
+        "ring": [
+          [650000000, 670000000],
+          [650100000, 670000000],
+          [650000000, 670000000]
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "reason": "too-few-vertices",
+        "jtsValid": false
+      }
+    },
+    {
+      "id": "too-few-after-repeats",
+      "description": "Five points but only two distinct.",
+      "input": {
+        "ring": [
+          [650000000, 670000000],
+          [650100000, 670000000],
+          [650100000, 670000000],
+          [650000000, 670000000],
+          [650000000, 670000000]
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "reason": "too-few-vertices",
+        "jtsValid": false
+      }
+    },
+    {
+      "id": "empty-ring",
+      "description": "No points at all. (JTS treats an empty polygon as valid; a parcel needs a shape.)",
+      "input": {
+        "ring": []
+      },
+      "expected": {
+        "ok": false,
+        "reason": "too-few-vertices",
+        "jtsValid": true
+      }
+    },
+    {
+      "id": "zero-area-collinear",
+      "description": "Three distinct collinear points.",
+      "input": {
+        "ring": [
+          [650000000, 670000000],
+          [650050000, 670000000],
+          [650100000, 670000000],
+          [650000000, 670000000]
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "reason": "zero-area",
+        "jtsValid": false
+      }
+    },
+    {
+      "id": "non-integer-coordinate",
+      "description": "One coordinate has half a millimetre.",
+      "input": {
+        "ring": [
+          [650000000, 670000000],
+          [650100000, 670000000],
+          [650100000.5, 670100000],
+          [650000000, 670100000],
+          [650000000, 670000000]
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "reason": "non-integer-coordinate",
+        "jtsValid": true
+      }
+    },
+    {
+      "id": "out-of-extent",
+      "description": "Square west of the grid extent (x below 500 km).",
+      "input": {
+        "ring": [
+          [499950000, 600000000],
+          [500050000, 600000000],
+          [500050000, 600100000],
+          [499950000, 600100000],
+          [499950000, 600000000]
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "reason": "out-of-extent",
+        "jtsValid": true
+      }
+    }
+  ]
+}
