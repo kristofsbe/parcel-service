@@ -12,8 +12,8 @@ Every release carries a proof pack: [proof-pack-v0.1.0.zip](https://github.com/k
 | Same races with the dataset lock replaced by a no-op | 7 of 8 cases fail | ADR-005 |
 | Trigger only, no lock (negative control) | both overlapping writers committed in 14 of 20 races | `OverlapBackstopIT`, ADR-005 |
 | T-junction reported as overlap | 432 of 999 on metre doubles, 0 of 999 on the integer-millimetre copy `geom_mm` | `OverlapBackstopIT`, ADR-005 |
-| Differential vs PostGIS 3.6.4 / GEOS 3.14.1 | validate 30/31 (+1 allowlisted, also refused by the V3 CHECK on `geom_mm`), cut 25/25, split-plan 16/16, neighbour-cut 14/14; polyline cases of `fixtures/extra` 16/16; every accepted split also against a JTS polygonize oracle | `DifferentialIT`, ADR-012, ADR-014, ADR-017; *per release* |
-| Shared fixtures parcel-editor 0.1.2 | 105 cases agree with core | `FixtureCorpusTest`, ADR-004 |
+| Differential vs PostGIS 3.6.4 / GEOS 3.14.1 | fixtures 0.2.0: validate 30/31 (+1 allowlisted, also refused by the V3 CHECK on `geom_mm`), cut 39/39, split-plan 20/20, neighbour-cut 15/15; polyline cases of `fixtures/extra` 19/19; every accepted split also against a JTS polygonize oracle | `DifferentialIT`, ADR-012, ADR-014, ADR-017, ADR-018; *per release* |
+| Shared fixtures parcel-editor 0.2.0 | 124 cases: 105 agree with core, 19 skipped (divide 10, roundtrip 9) | `FixtureCorpusTest`, ADR-004, ADR-018 |
 | Property tests (core) | 20,000 cases per property (4 seeds x 5,000) on every build, 400,000 per property (4 seeds x 100,000) plus an extra seed in the release run | ADR-004, ADR-016; *per release* |
 | Proj4J 1.5.0 EPSG:3812 round trip | 9/9 fixture cases exact, 40,000 random grid points | `GridProjectionTest`, ADR-010 |
 | Contract test | 33 (operation, status) pairs checked against `contracts/openapi.yaml` v0.3.1 | `ApiContractIT`, ADR-011 |

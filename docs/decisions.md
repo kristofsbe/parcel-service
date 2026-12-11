@@ -130,11 +130,11 @@ Parked: `gitleaks git` skips merge-commit diffs. Accepted because `main` is squa
 
 ## ADR-004 · Core geometry; Spike 9 · PASS: JTS side of the shared fixtures 0.1.1 (2026-12-11)
 
-`core.geometry` implements parcel-editor's fixture rules (`fixtures/parcel-editor/v0.1.2/fixtures/grid.json` is the authority; first written against 0.1.1) on exact integer millimetres, with JTS for overlay and as an oracle.
+`core.geometry` implements parcel-editor's fixture rules (`fixtures/parcel-editor/v0.2.0/fixtures/grid.json` is the authority; first written against 0.1.1, then 0.1.2, ADR-018) on exact integer millimetres, with JTS for overlay and as an oracle.
 
 Fixtures:
 
-- The release is vendored under `fixtures/parcel-editor/v0.1.2/` (0.1.1 before) (tarball, `results.json`, `SHA256SUMS`, extracted `fixtures/`). `lint/fixtures-pin.sh` (run by `lint/check.sh`, so in `verify`, no network) checks the three files against `lint/fixtures-pin.sha256`, the release's own `SHA256SUMS`, and `diff -r` of the tarball against the committed tree. A new version is a new folder plus a pin change.
+- The release is vendored under `fixtures/parcel-editor/v0.2.0/` (0.1.1, then 0.1.2 before; each bump replaces the folder) (tarball, `results.json`, `SHA256SUMS`, extracted `fixtures/`). `lint/fixtures-pin.sh` (run by `lint/check.sh`, so in `verify`, no network) checks the three files against `lint/fixtures-pin.sha256`, the release's own `SHA256SUMS`, and `diff -r` of the tarball against the committed tree. A new version is a new folder plus a pin change.
 - `fixtures/extra/` holds parcel-service cases in the same format (extent corners, a sub-millimetre coordinate, endpoints on the boundary, a segment ending on a reflex vertex, two lines from one boundary point, collinear lines with different chords, explicit snapping).
 
 Spike 9 (`FixtureCorpusTest`, every case through core; ok/reason, lineIndex/lineReason, piece count, sorted piece areas, parent area, inserted points, neighbours; for ok cases the piece, parent and neighbour rings must equal `results.json` vertex for vertex, and `jtsValid` must equal JTS `IsValidOp` on the millimetre ring):
@@ -142,9 +142,9 @@ Spike 9 (`FixtureCorpusTest`, every case through core; ok/reason, lineIndex/line
 | File | Passed | Skipped |
 |---|---|---|
 | validate.json | 31 / 31 | 0 |
-| cut.json | 25 / 25 | 0 |
-| split-plan.json | 16 / 16 (0.1.2 adds `sliver-line-refuses-plan`, `snap-collapsing-line-refuses-plan`) | 0 |
-| neighbour-cut.json | 14 / 14 | 0 |
+| cut.json | 39 / 39 (0.2.0 adds 14 polyline cases) | 0 |
+| split-plan.json | 20 / 20 (0.1.2 adds `sliver-line-refuses-plan`, `snap-collapsing-line-refuses-plan`; 0.2.0 adds 4 polyline cases) | 0 |
+| neighbour-cut.json | 15 / 15 (0.2.0 adds `bent-cut-next-to-neighbour`) | 0 |
 | divide.json | 0 | 10: divide-by-area not implemented (no API endpoint) |
 | roundtrip.json | 0 | 9: WGS84 belongs to the API edge (proj4j) |
 
@@ -267,7 +267,7 @@ Two contract bugs found by the contract test in the API PR, fixed as a patch (no
 
 Invariant "client, server and DB agree": parcel-geom's published `results.json` (the client), core (JTS, the server's domain) and PostGIS (the database) give the same validity, area and split on the shared fixtures. `DifferentialIT` in `app/src/test/java/be/kristofs/parcels/app/differential/` (Testcontainers, the pinned PostGIS digest, Flyway schema, plain JDBC; no Spring context, no Node). It lives in app because it needs core, the adapters' migrations and a JSON reader: Jackson 3 is already on the app test classpath, while core's `MiniJson` is package-private test code that another module could only share through a test-jar (a gated `core/pom.xml` change). No new dependency.
 
-Pin integrity (`Corpus`, proved by `CorpusPinTest` on a temporary copy): `results.json` and the release tarball must match `lint/fixtures-pin.sha256`; `results.json` `fixturesVersion` must equal the tarball's `VERSION` (0.1.2) and `fixturesSha256` must name exactly the tarball's case files with their sha256; the committed `fixtures/` tree must equal the tarball. The case files are read out of the tarball itself, `results.json` only from its pinned path.
+Pin integrity (`Corpus`, proved by `CorpusPinTest` on a temporary copy): `results.json` and the release tarball must match `lint/fixtures-pin.sha256`; `results.json` `fixturesVersion` must equal the tarball's `VERSION` (0.2.0) and `fixturesSha256` must name exactly the tarball's case files with their sha256; the committed `fixtures/` tree must equal the tarball. The case files are read out of the tarball itself, `results.json` only from its pinned path.
 
 PostGIS side: every polygon is inserted as EPSG:3812 metre WKT (exact decimal text, as the API stores it) into a temporary table whose `geom_mm` column uses the generation expression of the production `parcel.geom_mm` column, read from the migrated schema (ADR-005). Exact predicates run on `geom_mm`.
 
@@ -285,18 +285,18 @@ Compared per case (`target/differential/differential.json`: file, id, and for va
   | `non-integer-coordinate` (parcel rule, `jtsValid` true) | scaled coordinate off the integer by 0.5 mm | 1 |
 
   `empty-ring` is the third parcel-only case: `jtsValid` true, PostGIS `POLYGON EMPTY` valid, refused as empty. `too-few-after-repeats` is valid in no copy: its millimetre copy collapses to `POLYGON EMPTY` (ST_SnapToGrid drops the 3-point ring), which counts as invalid for a non-empty input; in production the column check on `geom` refuses the row first.
-- Validity, cut / split-plan / neighbour-cut: results.json vs core on `ok`, `reason`, `lineIndex`, `lineReason`; every input parcel is a PostGIS parcel; a refusal must be visible in PostGIS where it is geometric, on the millimetre copies: `cut-endpoint-inside` `ST_Contains(target, endpoint)`, `cut-misses-parcel` `NOT ST_Relate(line, target, 'T********')`, `cut-along-edge` `ST_Relate(line, ST_Boundary(target), '1********')`, `cut-degenerate-line` equal endpoints, `cut-more-than-two-pieces` `ST_Split` gives more than 2, `out-of-extent` line not covered by the extent, `plan-line-invalid` the named line's `lineReason`, `plan-duplicate-line` the clipped chords share a line, `set-overlap` two inputs' interiors intersect. Parcel rules without a PostGIS counterpart (snapping: `cut-snap-invalid`, also as `lineReason`; `piece-below-minimum-area`; `plan-empty`; `unknown-parcel`) are listed as such: 16 refusals shown by PostGIS, 7 parcel-only.
+- Validity, cut / split-plan / neighbour-cut: results.json vs core on `ok`, `reason`, `lineIndex`, `lineReason`; every input parcel is a PostGIS parcel; a refusal must be visible in PostGIS where it is geometric, on the millimetre copies: `cut-endpoint-inside` `ST_Contains(target, endpoint)`, `cut-misses-parcel` `NOT ST_Relate(line, target, 'T********')`, `cut-along-edge` `ST_Relate(line, ST_Boundary(target), '1********')`, `cut-degenerate-line` zero length (all points equal), `cut-more-than-two-pieces` `ST_Split` gives more than 2, `out-of-extent` line not covered by the extent, `plan-line-invalid` the named line's `lineReason`, `plan-duplicate-line` the clipped chords are `ST_Equals` (same chord; a shared stretch is not a duplicate, ADR-018), `set-overlap` two inputs' interiors intersect. Parcel rules without a PostGIS counterpart (snapping: `cut-snap-invalid`, also as `lineReason`; `piece-below-minimum-area`; `plan-empty`; `unknown-parcel`) are listed as such: 16 refusals shown by PostGIS, 7 parcel-only.
 - Area (every ok ring, piece, parent with inserted vertices and neighbour; 147 values): results.json `area2Mm2` = core `twiceAreaMm2` = PostGIS shoelace in `numeric` over the stored `geom_mm` vertices, all exact. `ST_Area(geom_mm) * 2` must also be exact when PostGIS's double shoelace (`sum (x_i - x_0)(y_(i-1) - y_(i+1))`) keeps every partial sum below 2^53 (145 values); otherwise within `2 n ulp(S)`. `ST_Area(geom) * 2e6` on metre doubles within `4 eps (n W + 2 P) + 4 n u S` (eps one ulp of a coordinate below 2^20 m, in mm; u = 2^-53; W width, P perimeter in mm); observed at most 6.6 doubled mm², 0.02 of the bound.
 - Split (32 ok cases): pieces, parent and neighbours equal results.json vertex for vertex (in order; neighbours canonical, plus the `changed` flag). PostGIS on parcel-geom's rings: every piece, parent and neighbour a PostGIS parcel; no two pieces and no piece and neighbour (and no two neighbours) with intersecting interiors (`ST_Relate(a, b, 'T********')` on `geom_mm`, 134 pairs); `ST_Union(pieces)` `ST_Equals` the parent with inserted vertices and their symmetric difference has area 0; the exact piece areas sum to the exact parent area. `ST_Split(target_mm, lines)` (unsnapped) gives the same piece count, and its sorted doubled areas differ from core's by at most `k sqrt(2)/2 (P + 2k)/2` plus the metre bound per piece (k inserted points; moving one vertex by d changes the doubled area by at most `|d| P/2`); observed at most 99,900 doubled mm² (`snap-near-tie-rounds-down`), 0.47 of the bound.
 
-Results (PostGIS 3.6.4, GEOS 3.14.1, recorded in the table):
+Results for fixtures 0.2.0 (PostGIS 3.6.4, GEOS 3.14.1, recorded in the table; the counts in the bullets above are from 0.1.2, ADR-018 has the 0.2.0 totals):
 
 | File | Cases | Compared | Validity | Area (n/a) | Split (n/a) | Skipped |
 |---|---|---|---|---|---|---|
 | validate.json | 31 | 31 | 30 agree, 1 allowlisted | 16 (15) | n/a | 0 |
-| cut.json | 25 | 25 | 25 | 14 (11) | 14 (11) | 0 |
-| split-plan.json | 16 | 16 | 16 | 8 (8) | 8 (8) | 0 |
-| neighbour-cut.json | 14 | 14 | 14 | 10 (4) | 10 (4) | 0 |
+| cut.json | 39 | 39 | 39 | 20 (19) | 20 (19) | 0 |
+| split-plan.json | 20 | 20 | 20 | 10 (10) | 10 (10) | 0 |
+| neighbour-cut.json | 15 | 15 | 15 | 11 (4) | 11 (4) | 0 |
 | divide.json | 10 | 0 | | | | 10: divide-by-area not in core (ADR-004) |
 | roundtrip.json | 9 | 0 | | | | 9: projection, not validity/area/split; `GridProjectionTest` (ADR-010) |
 
