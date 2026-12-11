@@ -279,7 +279,8 @@ final class Gen {
   /**
    * A cut polyline of 2 to 8 positions: ends well outside the parent or on its boundary, bend
    * points inside it, anywhere in its envelope (so in concave parents some leave and re-enter), at
-   * vertices or on edges; sometimes closed, folded back or with a repeated position.
+   * vertices or on edges; sometimes closed, folded back, with a repeated position or all positions
+   * equal.
    */
   LineString polyline(ValidPolygon parent) {
     List<GridPoint> ring = parent.ring();
@@ -327,6 +328,8 @@ final class Gen {
       points.add(i + 1, points.get(i)); // repeated position
     } else if (odd == 2 && points.size() >= 3) {
       points.add(points.get(points.size() - 3)); // back over an earlier position
+    } else if (odd == 3) {
+      java.util.Collections.fill(points, points.get(0)); // all positions equal
     }
     return line(points.toArray(GridPoint[]::new));
   }

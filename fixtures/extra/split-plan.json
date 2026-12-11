@@ -385,7 +385,7 @@
     },
     {
       "id": "polylines-share-a-stretch",
-      "description": "Two polylines that run along the same 20 m between their bends: the later one is a duplicate.",
+      "description": "Two polylines that run along the same 20 m between their bends: the shared stretch is one edge of the pieces (fixtures 0.2.0 cutLine.splitPlan), four pieces.",
       "input": {
         "ring": [
           [
@@ -441,9 +441,194 @@
         ]
       },
       "expected": {
+        "ok": true,
+        "pieceCount": 4,
+        "pieceAreas2Mm2": [
+          "4000000000",
+          "4000000000",
+          "6000000000",
+          "6000000000"
+        ],
+        "parentArea2Mm2": "20000000000",
+        "inserted": [
+          [
+            650000000,
+            670050000
+          ],
+          [
+            650040000,
+            670000000
+          ],
+          [
+            650060000,
+            670100000
+          ],
+          [
+            650100000,
+            670050000
+          ]
+        ]
+      }
+    },
+    {
+      "id": "polyline-duplicate-reversed",
+      "description": "Line 1 is line 0 reversed with an extra straight-through point and other outside parts: the same chord, so a duplicate.",
+      "input": {
+        "ring": [
+          [
+            650000000,
+            670000000
+          ],
+          [
+            650100000,
+            670000000
+          ],
+          [
+            650100000,
+            670100000
+          ],
+          [
+            650000000,
+            670100000
+          ],
+          [
+            650000000,
+            670000000
+          ]
+        ],
+        "lines": [
+          [
+            [
+              649990000,
+              670050000
+            ],
+            [
+              650050000,
+              670050000
+            ],
+            [
+              650050000,
+              670110000
+            ]
+          ],
+          [
+            [
+              650060000,
+              670120000
+            ],
+            [
+              650050000,
+              670100000
+            ],
+            [
+              650050000,
+              670080000
+            ],
+            [
+              650050000,
+              670050000
+            ],
+            [
+              650030000,
+              670050000
+            ],
+            [
+              650000000,
+              670050000
+            ],
+            [
+              649980000,
+              670040000
+            ]
+          ]
+        ]
+      },
+      "expected": {
         "ok": false,
         "reason": "plan-duplicate-line",
         "lineIndex": 1
+      }
+    },
+    {
+      "id": "polylines-share-a-stretch-past-a-point",
+      "description": "Two lines share a straight stretch that has a straight-through point of one of them inside it; the stretch is still one edge, three pieces.",
+      "input": {
+        "ring": [
+          [
+            650000000,
+            670000000
+          ],
+          [
+            650100000,
+            670000000
+          ],
+          [
+            650100000,
+            670100000
+          ],
+          [
+            650000000,
+            670100000
+          ],
+          [
+            650000000,
+            670000000
+          ]
+        ],
+        "lines": [
+          [
+            [
+              649990000,
+              670050000
+            ],
+            [
+              650030000,
+              670050000
+            ],
+            [
+              650070000,
+              670050000
+            ],
+            [
+              650070000,
+              670110000
+            ]
+          ],
+          [
+            [
+              649990000,
+              670050000
+            ],
+            [
+              650110000,
+              670050000
+            ]
+          ]
+        ]
+      },
+      "expected": {
+        "ok": true,
+        "pieceCount": 3,
+        "pieceAreas2Mm2": [
+          "3000000000",
+          "7000000000",
+          "10000000000"
+        ],
+        "parentArea2Mm2": "20000000000",
+        "inserted": [
+          [
+            650000000,
+            670050000
+          ],
+          [
+            650070000,
+            670100000
+          ],
+          [
+            650100000,
+            670050000
+          ]
+        ]
       }
     }
   ]

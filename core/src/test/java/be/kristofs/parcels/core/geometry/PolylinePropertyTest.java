@@ -9,6 +9,7 @@ import java.util.TreeMap;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.locationtech.jts.geom.Coordinate;
+import org.locationtech.jts.geom.CoordinateArrays;
 import org.locationtech.jts.geom.LineString;
 import org.locationtech.jts.geom.Polygon;
 
@@ -46,19 +47,21 @@ class PolylinePropertyTest {
       String key = outcome instanceof SplitOutcome.Split ? "split" : code;
       outcomes.merge(key, 1, Integer::sum);
       c.with("outcome", outcome);
-      LineString mm = CutPropertyTest.mmLine(line);
+      // Consecutive repeats are dropped first (fixtures 0.2.0 cutLine.repeatedPoints).
+      Coordinate[] distinct =
+          CoordinateArrays.removeRepeatedPoints(CutPropertyTest.mmLine(line).getCoordinates());
       Polygon p = Cutter.mmPolygon(parent.ring());
-      boolean degenerate = hasRepeatedPosition(mm);
-      boolean selfIntersects = !degenerate && (!mm.isSimple() || mm.isClosed());
+      boolean degenerate = distinct.length < 2;
       c.check(
           code.equals(SplitReason.CUT_DEGENERATE_LINE) == degenerate || key.equals("split"),
-          "cut-degenerate-line exactly for a repeated position");
-      c.check(
-          key.equals("split") ? !degenerate && !selfIntersects : true,
-          "an accepted line has no repeated position and is simple");
+          "cut-degenerate-line exactly when all positions are equal");
       if (degenerate) {
+        c.check(!key.equals("split"), "an accepted line has two distinct positions");
         continue;
       }
+      LineString mm = p.getFactory().createLineString(distinct);
+      boolean selfIntersects = !mm.isSimple() || mm.isClosed();
+      c.check(key.equals("split") ? !selfIntersects : true, "an accepted line is simple and open");
       c.check(
           code.equals(SplitReason.CUT_SELF_INTERSECTS) == selfIntersects || key.equals("split"),
           () ->
@@ -92,7 +95,7 @@ class PolylinePropertyTest {
           c.check(split.pieces().size() == 2, "exactly two pieces");
           c.check(faces.size() == 2, "JTS: two faces");
           SplitChecks.check(c, parent, split, RULES);
-          checkAreas(c, split, faces);
+          checkAreas(c, split, 1, faces);
         }
         default -> {
           c.check(!mm.relate(p.getExteriorRing(), "1********"), "JTS: no shared stretch");
@@ -147,10 +150,18 @@ class PolylinePropertyTest {
           }
           List<Double> faces = CutPropertyTest.oracleFaceAreas(parent, lines);
           c.with("oracle faces (doubled mm²)", faces);
+          // Two exact points that snap to one grid point close the sliver between them: an oracle
+          // face no larger than the snap bound may be missing from the pieces.
+          List<Double> kept = new ArrayList<>(faces);
+          double sliver =
+              snapBound(split, lines.size(), parent.polygon().getLength() * CanonicalGrid.SCALE);
+          while (kept.size() > split.pieces().size() && kept.get(0) <= sliver) {
+            kept.remove(0);
+          }
           c.check(
-              faces.size() == split.pieces().size(),
+              kept.size() == split.pieces().size(),
               () -> "JTS: " + faces.size() + " faces, core " + split.pieces().size() + " pieces");
-          checkAreas(c, split, faces);
+          checkAreas(c, split, lines.size(), kept);
         }
         case SplitOutcome.Rejected rejected -> {
           SplitReason reason = rejected.reason();
@@ -174,21 +185,29 @@ class PolylinePropertyTest {
   }
 
   /**
-   * Sorted piece areas against the sorted oracle faces: each within k sqrt(2)/2 (P + 2k) / 2
-   * doubled mm² (k inserted points, P the piece's perimeter; moving one vertex by d changes the
-   * doubled area by at most |d| P / 2), plus a float margin. The exact sum is the parent's.
+   * k sqrt(2)/2 (P + 2k) / 2 doubled mm² for perimeter P in mm and k snapped points: the inserted
+   * ones plus each line's entry and exit, which snap but are not inserted when they land on a
+   * parent vertex.
+   */
+  private static double snapBound(SplitOutcome.Split split, int lineCount, double perimeterMm) {
+    int k = split.inserted().size() + 2 * lineCount;
+    return k * SplitPlanner.MAX_SNAP_OFFSET_MM * (perimeterMm + 2.0 * k) / 2;
+  }
+
+  /**
+   * Sorted piece areas against the sorted oracle faces: each within the snap bound for the piece's
+   * perimeter P (moving one vertex by d changes the doubled area by at most |d| P / 2), plus a
+   * float margin. The exact sum is the parent's.
    */
   private static void checkAreas(
-      PropertySupport.Case c, SplitOutcome.Split split, List<Double> faces) {
+      PropertySupport.Case c, SplitOutcome.Split split, int lineCount, List<Double> faces) {
     List<ValidPolygon> pieces = new ArrayList<>(split.pieces());
     pieces.sort((a, b) -> Long.compare(a.twiceAreaMm2(), b.twiceAreaMm2()));
-    int k = split.inserted().size();
     long sum = 0;
     for (int j = 0; j < pieces.size() && j < faces.size(); j++) {
       ValidPolygon piece = pieces.get(j);
       sum += piece.twiceAreaMm2();
-      double perimeter = piece.polygon().getLength() * CanonicalGrid.SCALE;
-      double bound = k * SplitPlanner.MAX_SNAP_OFFSET_MM * (perimeter + 2.0 * k) / 2;
+      double bound = snapBound(split, lineCount, piece.polygon().getLength() * CanonicalGrid.SCALE);
       double diff = Math.abs(piece.twiceAreaMm2() - faces.get(j));
       int index = j;
       c.check(
@@ -239,15 +258,5 @@ class PolylinePropertyTest {
       most = Math.max(most, inside);
     }
     return most;
-  }
-
-  private static boolean hasRepeatedPosition(LineString line) {
-    Coordinate[] cs = line.getCoordinates();
-    for (int i = 0; i + 1 < cs.length; i++) {
-      if (cs[i].equals2D(cs[i + 1])) {
-        return true;
-      }
-    }
-    return false;
   }
 }

@@ -194,8 +194,12 @@ class CoreApiTest {
     assertEquals(
         SplitReason.NON_INTEGER_COORDINATE,
         lineReason(set, List.of(new Coordinate(649990.0005, 670050))));
-    assertEquals(
-        SplitReason.CUT_DEGENERATE_LINE, lineReason(set, repeated.subList(1, repeated.size())));
+    // 64 positions, repeats dropped: a straight cut (fixtures 0.2.0 cutLine.repeatedPoints).
+    assertTrue(
+        SplitPlanner.planInSet(
+                set, "a", List.of(repeated.subList(1, repeated.size())), GeometryRules.DEFAULT)
+            instanceof SplitOutcome.Split);
+    assertEquals(SplitReason.CUT_DEGENERATE_LINE, lineReason(set, List.of(p, p, p)));
     assertEquals(SplitReason.OUT_OF_EXTENT, lineReason(set, List.of(new Coordinate(1, 1), q)));
   }
 

@@ -56,9 +56,9 @@ class CorpusPinTest {
     String text = Files.readString(results);
     Files.writeString(
         results,
-        text.replace("\"fixturesVersion\": \"0.1.2\"", "\"fixturesVersion\": \"0.1.1\"")
+        text.replace("\"fixturesVersion\": \"0.2.0\"", "\"fixturesVersion\": \"0.1.1\"")
             .replace(
-                "c3b69564e26e599d1ff77a88f76ec150c4b95b9c106f0250524ac3e3aebd02d8",
+                "8a2771c6b9cf6f5d542887292541de1d31a04636dfd86f1a657ccfb0fe741d49",
                 "0000000000000000000000000000000000000000000000000000000000000000"),
         StandardCharsets.UTF_8);
     repin(copy, Corpus.RESULTS);

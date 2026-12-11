@@ -143,16 +143,11 @@
     },
     "line": {
       "type": "array",
-      "prefixItems": [
-        {
-          "$ref": "#/$defs/point"
-        },
-        {
-          "$ref": "#/$defs/point"
-        }
-      ],
-      "items": false,
-      "minItems": 2
+      "items": {
+        "$ref": "#/$defs/point"
+      },
+      "minItems": 2,
+      "description": "A cut line: a list of at least 2 grid points. Operations accept 2 to 64 (grid.json cutLine); longer lines appear as refused inputs."
     },
     "lonLat": {
       "type": "array",
@@ -194,7 +189,7 @@
       "oneOf": [
         {
           "const": "non-integer-coordinate",
-          "description": "A coordinate is not a safe integer number of millimetres (or a point is not two numbers, or a line is not two points)."
+          "description": "A coordinate is not a safe integer number of millimetres (or a point is not two numbers, or a cut line is not a list of points)."
         },
         {
           "const": "out-of-extent",
@@ -217,16 +212,24 @@
           "description": "Two non-adjacent edges cross or touch, or two adjacent edges fold back over each other (spike)."
         },
         {
+          "const": "cut-point-count",
+          "description": "The cut line has fewer than 2 or more than 64 points (counted as given, before repeated points are dropped)."
+        },
+        {
           "const": "cut-degenerate-line",
-          "description": "The two endpoints of the cut line are the same point."
+          "description": "All points of the cut line are the same point."
+        },
+        {
+          "const": "cut-self-intersects",
+          "description": "The cut line crosses or touches itself: two non-adjacent segments share a point, or two adjacent segments fold back over each other."
         },
         {
           "const": "cut-endpoint-inside",
-          "description": "A cut endpoint lies strictly inside the parcel; endpoints must be outside or on the boundary."
+          "description": "The first or last point of the cut line lies strictly inside the parcel, so the line does not fully cross it; ends must be outside or on the boundary."
         },
         {
           "const": "cut-along-edge",
-          "description": "The cut line overlaps a boundary edge over a positive length."
+          "description": "A segment of the cut line overlaps a boundary edge over a positive length."
         },
         {
           "const": "cut-misses-parcel",
@@ -234,7 +237,11 @@
         },
         {
           "const": "cut-more-than-two-pieces",
-          "description": "The cut line passes through the interior more than once, so it would make three or more pieces."
+          "description": "One straight segment of the cut line passes through the interior more than once (it crosses the boundary too often), so it would make three or more pieces."
+        },
+        {
+          "const": "cut-reenters-parcel",
+          "description": "Each segment passes through the interior at most once, but the line is inside the parcel in more than one stretch: it leaves and comes back, or a bend point touches the boundary from inside. It would make three or more pieces."
         },
         {
           "const": "cut-snap-invalid",
@@ -254,7 +261,7 @@
         },
         {
           "const": "plan-duplicate-line",
-          "description": "Two lines cut along the same chord of the parcel (identical or overlapping collinear lines)."
+          "description": "Two lines have the same part inside the parcel (the same chord, ignoring direction and straight-through bend points)."
         },
         {
           "const": "unknown-parcel",
@@ -315,12 +322,15 @@
     "cutReason": {
       "enum": [
         "non-integer-coordinate",
+        "cut-point-count",
         "out-of-extent",
         "cut-degenerate-line",
+        "cut-self-intersects",
         "cut-endpoint-inside",
         "cut-along-edge",
         "cut-misses-parcel",
         "cut-more-than-two-pieces",
+        "cut-reenters-parcel",
         "cut-snap-invalid",
         "piece-below-minimum-area"
       ]

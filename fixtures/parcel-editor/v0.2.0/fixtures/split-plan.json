@@ -1,6 +1,6 @@
 {
   "$schema": "./schema/fixtures.schema.json",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "category": "split-plan",
   "cases": [
     {
@@ -484,7 +484,7 @@
     },
     {
       "id": "crossing-makes-small-piece",
-      "description": "Each line is a valid cut on its own, but they cross 0.4 m above the bottom edge and leave a 0.8 m² triangle.",
+      "description": "Each line is a valid cut on its own, but they cross 0.4 m above the bottom edge and leave a 0.8 m\u00b2 triangle.",
       "input": {
         "ring": [
           [650000000, 670000000],
@@ -525,6 +525,148 @@
       "expected": {
         "ok": false,
         "reason": "plan-empty"
+      }
+    },
+    {
+      "id": "two-polylines-crossing-twice",
+      "description": "Two bent lines that cross each other twice: five pieces, both crossings shared.",
+      "input": {
+        "ring": [
+          [650000000, 670000000],
+          [650100000, 670000000],
+          [650100000, 670100000],
+          [650000000, 670100000],
+          [650000000, 670000000]
+        ],
+        "lines": [
+          [
+            [650020000, 669980000],
+            [650040000, 670060000],
+            [650015000, 670110000]
+          ],
+          [
+            [649990000, 670020000],
+            [650060000, 670020000],
+            [650060000, 670080000],
+            [649990000, 670080000]
+          ]
+        ]
+      },
+      "expected": {
+        "ok": true,
+        "pieceCount": 5,
+        "pieceAreas2Mm2": ["1000000000", "1100000000", "3000000000", "4200000000", "10700000000"],
+        "parentArea2Mm2": "20000000000",
+        "inserted": [
+          [650000000, 670020000],
+          [650000000, 670080000],
+          [650020000, 670100000],
+          [650025000, 670000000],
+          [650030000, 670020000],
+          [650030000, 670080000]
+        ]
+      }
+    },
+    {
+      "id": "polylines-sharing-a-stretch",
+      "description": "A bent line runs along part of a straight line; the shared stretch is one edge.",
+      "input": {
+        "ring": [
+          [650000000, 670000000],
+          [650100000, 670000000],
+          [650100000, 670100000],
+          [650000000, 670100000],
+          [650000000, 670000000]
+        ],
+        "lines": [
+          [
+            [650030000, 669990000],
+            [650030000, 670110000]
+          ],
+          [
+            [649990000, 670040000],
+            [650030000, 670040000],
+            [650030000, 670060000],
+            [650110000, 670060000]
+          ]
+        ]
+      },
+      "expected": {
+        "ok": true,
+        "pieceCount": 4,
+        "pieceAreas2Mm2": ["2400000000", "3600000000", "5600000000", "8400000000"],
+        "parentArea2Mm2": "20000000000",
+        "inserted": [
+          [650000000, 670040000],
+          [650030000, 670000000],
+          [650030000, 670100000],
+          [650100000, 670060000]
+        ]
+      }
+    },
+    {
+      "id": "plan-line-reenters",
+      "description": "The second line leaves the parcel and comes back: the plan is refused at that line.",
+      "input": {
+        "ring": [
+          [650000000, 670000000],
+          [650100000, 670000000],
+          [650100000, 670100000],
+          [650000000, 670100000],
+          [650000000, 670000000]
+        ],
+        "lines": [
+          [
+            [650020000, 669990000],
+            [650020000, 670110000]
+          ],
+          [
+            [650030000, 669990000],
+            [650030000, 670050000],
+            [650120000, 670050000],
+            [650120000, 670070000],
+            [650030000, 670070000],
+            [650030000, 670110000]
+          ]
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "reason": "plan-line-invalid",
+        "lineIndex": 1,
+        "lineReason": "cut-reenters-parcel"
+      }
+    },
+    {
+      "id": "plan-duplicate-polyline",
+      "description": "Two lines with the same part inside the parcel (different outside parts, one extra straight-through point): duplicate.",
+      "input": {
+        "ring": [
+          [650000000, 670000000],
+          [650100000, 670000000],
+          [650100000, 670100000],
+          [650000000, 670100000],
+          [650000000, 670000000]
+        ],
+        "lines": [
+          [
+            [650050000, 669990000],
+            [650050000, 670050000],
+            [650100000, 670150000]
+          ],
+          [
+            [650050000, 669970000],
+            [650050000, 670020000],
+            [650050000, 670050000],
+            [650075000, 670100000],
+            [650080000, 670110000]
+          ]
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "reason": "plan-duplicate-line",
+        "lineIndex": 1
       }
     }
   ]
