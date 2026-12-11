@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: parcel-service
-  version: 0.3.1
+  version: 0.4.0
   summary: Parcel register with server-side geometry rules.
   description: |
     Stores land parcels as GeoJSON. The server checks every shape, refuses
@@ -286,14 +286,16 @@ paths:
       operationId: splitParcel
       summary: Apply a split plan (one or more cut lines) as one atomic step.
       description: |
-        Each line on its own must cut the parent into exactly two pieces.
-        Lines may cross each other. The parent is cut by all lines together;
-        every resulting piece must reach the minimum area.
+        Each line is a polyline (see `CutLine`) and on its own must cut the
+        parent into exactly two pieces. Lines may cross each other, also
+        more than once. The parent is cut by all lines together; every
+        resulting piece must reach the minimum area.
 
         Shared-edge rule (same as parcel-editor):
-        1. Every intersection of a cut line with a parent edge, and of two
-           cut lines with each other, is computed once and snapped to the
-           1 mm grid once.
+        1. Every intersection of a cut line segment with a parent edge, and
+           of two cut line segments with each other, is computed once and
+           snapped to the 1 mm grid once. Bend points are already on the
+           grid.
         2. That same grid vertex is inserted into every ring it affects:
            the pieces and every active neighbour whose edge contains the
            cut parent edge. No ring gets its own rounding of the point.
@@ -546,9 +548,24 @@ components:
             $ref: "#/components/schemas/LinearRing"
     CutLine:
       description: |
-        A straight cut: a LineString with exactly two positions. Each end
-        lies outside the parcel or on its boundary
-        (`cut-endpoint-inside` otherwise).
+        A cut polyline: a LineString with 2 to 64 positions. Rules, each
+        refused with the `lineReason` given:
+        - Consecutive equal positions or zero length:
+          `cut-degenerate-line`.
+        - The line is simple: no self-intersection, no self-touch, and
+          its two ends do not meet (a closed line is refused too):
+          `cut-self-intersects`.
+        - Both ends lie outside the parcel or on its boundary:
+          `cut-endpoint-inside` (the line does not fully cross). Bend
+          points may lie inside.
+        - The line meets the parcel boundary exactly twice, at an entry and
+          an exit, and the part between them lies inside the parcel. Parts
+          outside the parcel (ends that stick out) are trimmed to the
+          boundary and ignored. A line that leaves and re-enters the parcel,
+          touches the boundary between entry and exit, or otherwise cuts
+          more than two pieces: `cut-more-than-two-pieces`.
+        - A line that runs along a parcel edge: `cut-along-edge`; one that
+          does not enter the interior: `cut-misses-parcel`.
       type: object
       required: [type, coordinates]
       properties:
@@ -558,7 +575,7 @@ components:
         coordinates:
           type: array
           minItems: 2
-          maxItems: 2
+          maxItems: 64
           items:
             $ref: "#/components/schemas/Position"
     OverlapPolygon:
@@ -702,8 +719,9 @@ components:
       properties:
         lines:
           description: |
-            Cut lines. Each must cut the parent into exactly two pieces on
-            its own. An empty list is 422 `plan-empty`.
+            Cut polylines. Each must cut the parent into exactly two pieces
+            on its own; lines may cross each other. An empty list is 422
+            `plan-empty`.
           type: array
           maxItems: 32
           items:
@@ -851,9 +869,9 @@ components:
           description: |
             For `plan-line-invalid`: the single-cut code, in
             `checkOrder.cut` order: `non-integer-coordinate`,
-            `out-of-extent`, `cut-degenerate-line`, `cut-endpoint-inside`,
-            `cut-along-edge`, `cut-misses-parcel`,
-            `cut-more-than-two-pieces`.
+            `out-of-extent`, `cut-degenerate-line`, `cut-self-intersects`,
+            `cut-endpoint-inside`, `cut-along-edge`, `cut-misses-parcel`,
+            `cut-more-than-two-pieces`. Clients must accept unknown codes.
           type: [string, "null"]
     InvalidSplitProblem:
       allOf:
