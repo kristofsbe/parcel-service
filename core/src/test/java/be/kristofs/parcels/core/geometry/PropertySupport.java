@@ -13,21 +13,49 @@ import org.locationtech.jts.geom.Geometry;
  * Seeds and failure reporting for the property tests (own seeded generator, no library).
  *
  * <p>Each property runs {@link #CASES_PER_SEED} cases for each of the fixed seeds and one extra
- * seed: {@code PROPERTY_SEED} from the environment if set, a fixed value when {@code CI} is set (so
- * CI is deterministic), otherwise the clock. The extra seed is printed. Case {@code i} of seed
- * {@code s} uses its own generator derived from (s, i), so a failure message with seed and case
- * index pins the input; it also carries the WKT of every geometry involved.
+ * seed. {@code PROPERTY_CASES_PER_SEED} from the environment raises the count for the long run in
+ * the release workflow; it cannot go below the default. The extra seed is {@code PROPERTY_SEED}
+ * from the environment if set, a fixed value when {@code CI} is set (so CI is deterministic),
+ * otherwise the clock. Both are printed. Case {@code i} of seed {@code s} uses its own generator
+ * derived from (s, i), so a failure message with seed and case index pins the input; it also
+ * carries the WKT of every geometry involved.
  */
 final class PropertySupport {
 
   static final long[] FIXED_SEEDS = {1L, 2L, 3L, 4L};
 
   /** 4 fixed seeds x 5,000 = 20,000 cases per property in CI, plus one extra seed. */
-  static final int CASES_PER_SEED = 5_000;
+  static final int DEFAULT_CASES_PER_SEED = 5_000;
+
+  /** {@link #DEFAULT_CASES_PER_SEED}, or more from {@code PROPERTY_CASES_PER_SEED}. */
+  static final int CASES_PER_SEED = casesPerSeed();
 
   private static final long EXTRA_SEED = extraSeed();
 
   private PropertySupport() {}
+
+  private static int casesPerSeed() {
+    String fromEnv = System.getenv("PROPERTY_CASES_PER_SEED");
+    int cases = DEFAULT_CASES_PER_SEED;
+    String source = "default";
+    if (fromEnv != null && !fromEnv.isBlank()) {
+      cases = Integer.parseInt(fromEnv.trim());
+      source = "PROPERTY_CASES_PER_SEED";
+      if (cases < DEFAULT_CASES_PER_SEED) {
+        throw new IllegalArgumentException(
+            "PROPERTY_CASES_PER_SEED=" + cases + " is below the default " + DEFAULT_CASES_PER_SEED);
+      }
+    }
+    System.out.println(
+        "property tests: cases per seed = "
+            + cases
+            + " ("
+            + source
+            + "), "
+            + (FIXED_SEEDS.length + 1)
+            + " seeds");
+    return cases;
+  }
 
   private static long extraSeed() {
     String fromEnv = System.getenv("PROPERTY_SEED");
