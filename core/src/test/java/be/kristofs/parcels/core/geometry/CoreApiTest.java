@@ -142,6 +142,35 @@ class CoreApiTest {
   }
 
   @Test
+  void planInSetUsesPlanCodesForOneLine() {
+    Polygon a = square(650000, 670000, 100);
+    List<SetMember> set = List.of(new SetMember("a", a));
+    LineString inside = line(650050, 670050, 650050, 670150);
+    SplitReason reason =
+        ((SplitOutcome.Rejected)
+                SplitPlanner.planInSet(set, "a", List.of(inside), GeometryRules.DEFAULT))
+            .reason();
+    assertEquals(SplitReason.PLAN_LINE_INVALID, reason.code());
+    assertEquals(0, reason.lineIndex());
+    assertEquals(SplitReason.CUT_ENDPOINT_INSIDE, reason.lineReason());
+    assertEquals(
+        SplitReason.CUT_ENDPOINT_INSIDE,
+        ((SplitOutcome.Rejected)
+                SplitPlanner.splitInSet(set, "a", List.of(inside), GeometryRules.DEFAULT))
+            .reason()
+            .code());
+    assertEquals(
+        SplitReason.PLAN_EMPTY,
+        ((SplitOutcome.Rejected) SplitPlanner.planInSet(set, "a", List.of(), GeometryRules.DEFAULT))
+            .reason()
+            .code());
+    SplitOutcome ok =
+        SplitPlanner.planInSet(
+            set, "a", List.of(line(650050, 669990, 650050, 670110)), GeometryRules.DEFAULT);
+    assertEquals(2, ((SplitOutcome.Split) ok).pieces().size());
+  }
+
+  @Test
   void splitInSetChecksIdsAndRecordsEdgeInsertions() {
     Polygon a = square(650000, 670000, 100);
     Polygon b = square(650100, 670000, 100);

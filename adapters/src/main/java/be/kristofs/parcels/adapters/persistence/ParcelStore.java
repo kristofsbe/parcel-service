@@ -79,6 +79,7 @@ public class ParcelStore {
     entity.setName(fields.name());
     entity.setDescription(fields.description());
     entity.setDeclaredAreaM2(fields.declaredAreaM2());
+    entity.touch();
     return toRecord(parcels.saveAndFlush(entity));
   }
 

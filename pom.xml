@@ -26,6 +26,9 @@
   <properties>
     <archunit.version>1.5.1</archunit.version>
     <jts.version>1.20.0</jts.version>
+    <json-schema-validator.version>3.0.9</json-schema-validator.version>
+    <proj4j.version>1.5.0</proj4j.version>
+    <springdoc.version>3.2.1</springdoc.version>
     <!-- PostgreSQL 18 + PostGIS 3.6 (tag 18-3.6), pinned by digest. Read by the ITs and the smoke proof. -->
     <postgis.image>postgis/postgis@sha256:4a43e3c3e5d55b9208240fc71db543b79c638766280c625a425bd0a2390989c4</postgis.image>
   </properties>
@@ -46,6 +49,26 @@
         <groupId>org.locationtech.jts</groupId>
         <artifactId>jts-core</artifactId>
         <version>${jts.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.locationtech.proj4j</groupId>
+        <artifactId>proj4j</artifactId>
+        <version>${proj4j.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.locationtech.proj4j</groupId>
+        <artifactId>proj4j-epsg</artifactId>
+        <version>${proj4j.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.springdoc</groupId>
+        <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
+        <version>${springdoc.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.networknt</groupId>
+        <artifactId>json-schema-validator</artifactId>
+        <version>${json-schema-validator.version}</version>
       </dependency>
       <dependency>
         <groupId>com.tngtech.archunit</groupId>

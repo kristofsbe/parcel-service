@@ -3,6 +3,8 @@ package be.kristofs.parcels.architecture;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import be.kristofs.parcels.adapters.archfixture.AdapterUsingApp;
+import be.kristofs.parcels.app.api.dto.archfixture.DtoWithGeometry;
+import be.kristofs.parcels.app.archfixture.ControllerReturningJts;
 import be.kristofs.parcels.core.archfixture.CoreClassUsingSpring;
 import be.kristofs.parcels.core.archfixture.CoreClassUsingSpringByName;
 import com.tngtech.archunit.core.domain.JavaClasses;
@@ -33,6 +35,28 @@ class ArchitectureCanaryTest {
     assertThat(result.hasViolation()).isTrue();
     assertThat(result.getFailureReport().getDetails())
         .anySatisfy(line -> assertThat(line).contains("org.springframework.util.StopWatch"));
+  }
+
+  @Test
+  void dtoRuleReportsJtsField() {
+    JavaClasses bad = new ClassFileImporter().importClasses(DtoWithGeometry.class);
+
+    EvaluationResult result = LayerRules.API_DTOS_ARE_PLAIN.evaluate(bad);
+
+    assertThat(result.hasViolation()).isTrue();
+    assertThat(result.getFailureReport().getDetails())
+        .anySatisfy(line -> assertThat(line).contains("org.locationtech.jts.geom.Polygon"));
+  }
+
+  @Test
+  void controllerRuleReportsJtsInAGenericReturnType() {
+    JavaClasses bad = new ClassFileImporter().importClasses(ControllerReturningJts.class);
+
+    EvaluationResult result = LayerRules.CONTROLLER_SIGNATURES_ARE_PLAIN.evaluate(bad);
+
+    assertThat(result.hasViolation()).isTrue();
+    assertThat(result.getFailureReport().getDetails())
+        .anySatisfy(line -> assertThat(line).contains("uses org.locationtech.jts.geom.Polygon"));
   }
 
   @Test
