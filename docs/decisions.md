@@ -127,3 +127,49 @@ Proof:
 - smoke: the jar is deleted, rebuilt and must be newer than the scenario start; Flyway's V1 row is read from `flyway_schema_history` (`success = true`) with psql in the container; the pinned image is recorded in `imageDigests`.
 
 Parked: `gitleaks git` skips merge-commit diffs. Accepted because `main` is squash-only with push protection.
+
+## ADR-004 · Core geometry; Spike 9 · PASS: JTS side of the shared fixtures 0.1.1 (2026-12-11)
+
+`core.geometry` implements parcel-editor's fixture rules (`fixtures/parcel-editor/v0.1.1/fixtures/grid.json` is the authority) on exact integer millimetres, with JTS for overlay and as an oracle.
+
+Fixtures:
+
+- The release is vendored under `fixtures/parcel-editor/v0.1.1/` (tarball, `results.json`, `SHA256SUMS`, extracted `fixtures/`). `lint/fixtures-pin.sh` (run by `lint/check.sh`, so in `verify`, no network) checks the three files against `lint/fixtures-pin.sha256`, the release's own `SHA256SUMS`, and `diff -r` of the tarball against the committed tree. A new version is a new folder plus a pin change.
+- `fixtures/extra/` holds parcel-service cases in the same format (extent corners, a sub-millimetre coordinate, endpoints on the boundary, a segment ending on a reflex vertex, two lines from one boundary point, collinear lines with different chords, explicit snapping).
+
+Spike 9 (`FixtureCorpusTest`, every case through core; ok/reason, lineIndex/lineReason, piece count, sorted piece areas, parent area, inserted points, neighbours; for ok cases the piece, parent and neighbour rings must equal `results.json` vertex for vertex, and `jtsValid` must equal JTS `IsValidOp` on the millimetre ring):
+
+| File | Passed | Skipped |
+|---|---|---|
+| validate.json | 31 / 31 | 0 |
+| cut.json | 25 / 25 | 0 |
+| split-plan.json | 14 / 14 | 0 |
+| neighbour-cut.json | 14 / 14 | 0 |
+| divide.json | 0 | 10: divide-by-area not implemented (no API endpoint) |
+| roundtrip.json | 0 | 9: WGS84 belongs to the API edge (proj4j) |
+
+No case disagrees. Against 0.1.0, one case disagreed by design (`cut-through-vertex-on-neighbour-edge`); 0.1.1 fixed the fixture.
+
+Decisions:
+
+- Validation (`PolygonValidator.validateRing`) is exactly the fixtures' `validate`: one reason in `checkOrder`, open or closed input, consecutive repeats removed silently, canonical output (counter-clockwise, lexicographically smallest vertex first, collinear vertices kept). `validate(polygon, rules)` adds the server rules in this order: `holes-not-supported`, `too-many-positions` (checked before the quadratic checks), the fixture rules, `below-minimum-area`, then JTS validity on the metre doubles PostGIS stores (`self-intersection`). `validateInput` adds the parse codes `geojson-invalid`, `not-closed`, `holes-not-supported`. Off-grid EPSG:3812 input is refused, not snapped (ADR-008); `CanonicalGrid.snap` is the explicit `toGrid` rounding (`Math.round(m * 1000) / 1000`, half toward +infinity).
+- `ValidPolygon` has one constructor, which needs a `PolygonValidator.Proof` that only the validator can create.
+- Rules defaults: minimum area 1 m² (`minAreaMm2Default` 1,000,000 mm², inclusive), at most 1000 distinct positions. Extent per `extentMm`.
+- Cut and plan (`SplitPlanner.cut`, `plan`, `split`, `splitInSet`): cut lines are 2-point segments; intersections are exact rationals (`BigInteger`), snapped once with floor(v + 1/2); points at existing vertices are used as is. A parent edge that gets a snapped vertex is first conformed with partly shared neighbour edges; neighbours get the vertex when the exact point is strictly inside one of their edges, also at an existing target vertex (0.1.1). Pieces are the faces of the parent ring plus the snapped cut paths; afterwards every ring must be valid (exactly and as metre doubles) and no two interiors may intersect (exact on millimetres), else `cut-snap-invalid`, which comes before `piece-below-minimum-area`. `splitInSet` uses cut codes for one line and plan codes otherwise; malformed input (a line that is not two points, a set member that is not a valid on-grid single ring) gets a reason code, never an exception.
+- `plan-line-invalid` covers the single-cut checks up to `cut-more-than-two-pieces`; snapping and minimum area are judged on the whole plan. To align if parcel-geom differs.
+- Piece order: canonical rings compared vertex by vertex (x, then y), as `results.json`.
+- Area: shoelace on integers, `twiceAreaMm2` exact (`long`, `BigInteger` fallback). Pieces sum exactly to the returned parent (with inserted vertices). Against the original parent the change is at most `|PQ| * sqrt(2) / 2` per edge with one snapped vertex (exact check `2 * delta^2 <= |PQ|^2`) and `|PQ| * sqrt(2) + (k - 1) / 2` with k vertices (`SplitPlanner.areaChangeBoundDoubledMm2`).
+- Overlap: `Overlap.interiorsIntersect` = intersects and not touches, evaluated on integer millimetres for on-grid input. In metres a vertex exactly on a neighbour's edge (a T-junction) is usually a hair off it in IEEE doubles and can look like a sliver overlap. `overlapGeometry` is the polygonal part of an OverlayNG intersection on the 1 mm precision model. `ActiveSet.check` validates a final set (pieces, updated neighbours, others) as a whole.
+- `Topology.insert` from the first plan is dropped: the shared-edge rule needs the exact point, so `splitInSet` updates the neighbours in the same computation. `EdgeInsertion` still records which original parent edge got which snapped point.
+- Test dependency: `junit-jupiter` (Boot-managed) in core test scope; fixtures are read with a small JSON reader in test code.
+
+Properties (own seeded generator; `@ParameterizedTest` over fixed seeds 1-4 plus one extra seed from `PROPERTY_SEED`, fixed when `CI` is set, else the clock, printed; every failure prints seed, case and WKT). 5,000 cases per seed, so 20,000 per property in CI; all core tests take about 15 s:
+
+- validator: agrees with JTS `IsValidOp` on millimetre rings (valid and broken ones); valid output canonical, valid in metres, exact area, idempotent; off-grid input refused; snapping idempotent and on the grid.
+- single cut: two pieces, valid, interior-disjoint, covered by the parent, exact conservation, the area bound and its exact one-vertex form; the line classification agrees with a JTS oracle (polygonize the boundary noded with the unsnapped line: one face = misses, three or more = more than two pieces).
+- split plan: same invariants; every line alone is a valid cut; `plan-line-invalid` names a line whose cut gives that code; `piece-below-minimum-area` only when the plan without a minimum has such a piece; with rectilinear parents and axis-parallel grid lines (nothing rounded) the plan equals cutting line by line. With slanted lines that is not guaranteed: a crossing snapped in the plan differs from where a later line meets an already snapped cut.
+- neighbours: after `splitInSet` (neighbour from an earlier cut, or a T-junction on a convex parent's edge line) the active set has no problem and every piece edge with a snapped vertex that overlaps a neighbour edge is identical to it.
+- overlap: symmetric, equals `relate(a, b, "T********")`, true for equality and containment, false for a shared edge or vertex only; overlap geometry polygonal, on the grid, no larger than either input up to the snap-rounding band (perimeter x 1 mm).
+- Non-vacuity checked once: letting a line through the parcel three times count as one pass makes the single-cut property fail with seed and WKT.
+
+Known gaps: divide-by-area is not implemented. The DB backstop compares metre doubles, so a T-junction between neighbours can still look like an overlap there; the API layer should check with core's exact predicate first.
