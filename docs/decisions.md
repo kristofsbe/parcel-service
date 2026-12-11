@@ -173,3 +173,7 @@ Properties (own seeded generator; `@ParameterizedTest` over fixed seeds 1-4 plus
 - Non-vacuity checked once: letting a line through the parcel three times count as one pass makes the single-cut property fail with seed and WKT.
 
 Known gaps: divide-by-area is not implemented. The DB backstop compares metre doubles, so a T-junction between neighbours can still look like an overlap there; the API layer should check with core's exact predicate first.
+
+## ADR-009 · Proof runner: no wall-clock ordering in the verdict (2026-12-11)
+
+A CI run of the runner self-test went red twice in one second with "summary timestamps are not from this run" on scenarios that were fresh. The verdict required `startedAt >= run start` and `finishedAt >= startedAt`, which assumes a monotonic wall clock; a CI VM clock can step backwards. Freshness is already proven by the unique run id in every summary and by deleting all output for the sha and seed before the run (ADR-006), so the ordering check is dropped. Summaries must still carry both timestamps.
