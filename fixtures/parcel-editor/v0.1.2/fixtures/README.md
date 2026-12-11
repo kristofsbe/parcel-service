@@ -14,7 +14,7 @@ Shared test cases for parcel geometry. `packages/parcel-geom` is tested against 
 | -------------------- | ----- | ----------------------------------------------------------------------------------- |
 | `validate.json`      | 31    | Valid and invalid rings, canonical form, exactness on long edges                    |
 | `cut.json`           | 25    | Single cuts: convex, concave, through vertices, along edges, snapping, minimum area |
-| `split-plan.json`    | 14    | Several lines at once: crossings, concurrent lines, parallel lines, refusals        |
+| `split-plan.json`    | 16    | Several lines at once: crossings, concurrent lines, parallel lines, refusals        |
 | `divide.json`        | 10    | Split off an area, equal parts, concave angle refusal                               |
 | `neighbour-cut.json` | 14    | Cuts next to neighbours: shared and partly shared edges, T-junctions, check order   |
 | `roundtrip.json`     | 9     | Grid points and their WGS84 form                                                    |
@@ -74,6 +74,7 @@ Stable strings. When several checks fail, the first in `grid.json` `checkOrder` 
 
 - Cut: the line checks, then `cut-snap-invalid`, then `piece-below-minimum-area`. In a set (`cutInSet`), `cut-snap-invalid` covers the pieces, the parent and every neighbour, and still comes before the minimum area (`neighbour-cut.json/snap-invalid-before-minimum-area`).
 - Split plan: `plan-empty`, `plan-line-invalid` (each line as a cut of the target alone, minimum area included), `plan-duplicate-line`, `cut-snap-invalid` (all lines together, neighbours included), `piece-below-minimum-area`.
+  `plan-line-invalid` runs the full single-cut check (snap validity and minimum area included) on each line alone before the plan is judged as a whole. A line that is invalid on its own is reported with its `lineIndex` and `lineReason` (`split-plan.json`: `sliver-line-refuses-plan`, `snap-collapsing-line-refuses-plan`).
 - Set: `duplicate-parcel-id`, `unknown-parcel`, `set-overlap`, then the cut or split plan order.
 - Divide: `divide-invalid-target`, then `divide-invalid-angle`, both before any cut. After that the reason is the first failure the search meets (`divide-angle-not-possible`, `cut-snap-invalid` or `divide-tolerance-not-met`), then the final cut or split plan (`cut-snap-invalid` before `piece-below-minimum-area`).
 
@@ -106,6 +107,11 @@ Stable strings. When several checks fail, the first in `grid.json` `checkOrder` 
 | `grid-json-invalid`         | parse                        | Not a grid-JSON object { crs: "EPSG:3812", unit: "mm", ring: [[x, y], ...] }.                                          |
 | `not-closed`                | parse                        | The first and last positions of a GeoJSON ring differ.                                                                 |
 | `holes-not-supported`       | parse                        | The polygon has interior rings; parcels have no holes.                                                                 |
+
+## Changes in 0.1.2
+
+- Split plan: the rule that `plan-line-invalid` runs the full single-cut check on each line alone (snap validity and minimum area included) is now stated in one sentence in this README and in `grid.json` (`checkOrder.description`). The behaviour is unchanged.
+- New cases `sliver-line-refuses-plan` (`lineReason` `piece-below-minimum-area`) and `snap-collapsing-line-refuses-plan` (`lineReason` `cut-snap-invalid`): a line that is invalid alone refuses the plan at that line.
 
 ## Changes in 0.1.1
 

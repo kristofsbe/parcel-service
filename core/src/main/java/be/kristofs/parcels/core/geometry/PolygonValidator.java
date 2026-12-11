@@ -16,7 +16,7 @@ import org.locationtech.jts.operation.valid.IsValidOp;
  * <p>Three entry points, from strict to complete:
  *
  * <ul>
- *   <li>{@link #validateRing}: exactly the fixtures' {@code validate} (parcel-editor v0.1.1). One
+ *   <li>{@link #validateRing}: exactly the fixtures' {@code validate} (parcel-editor v0.1.2). One
  *       reason, the first failing check in {@code checkOrder}: {@code non-integer-coordinate},
  *       {@code out-of-extent}, {@code too-few-vertices}, {@code duplicate-vertex}, {@code
  *       zero-area}, {@code self-intersection}. Open or closed rings in either orientation;
