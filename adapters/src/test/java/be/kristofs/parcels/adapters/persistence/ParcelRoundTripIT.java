@@ -123,6 +123,27 @@ class ParcelRoundTripIT {
   }
 
   @Test
+  void databaseRejectsRingThatTouchesItselfExactlyInMillimetres() {
+    // fixtures validate.json/exact-long-edge-touch: valid for GEOS in metres, invalid on the grid.
+    String wkt =
+        "POLYGON((510000 510000, 799999.971 739999.977, 799999.971 749999.977,"
+            + " 655000.029 625000.023, 510000 520000, 510000 510000))";
+    assertThat(
+            jdbc.queryForObject("SELECT ST_IsValid(ST_GeomFromText(?, 3812))", Boolean.class, wkt))
+        .isTrue();
+
+    assertThatThrownBy(() ->
+            jdbc.update(
+                "INSERT INTO parcel (id, dataset_id, name, geom, version, status)"
+                    + " VALUES (?, ?, 'touch', ST_GeomFromText(?, 3812), 1, 'active')",
+                UUID.randomUUID(),
+                datasetId,
+                wkt))
+        .isInstanceOf(DataIntegrityViolationException.class)
+        .hasMessageContaining("parcel_geom_valid_on_grid");
+  }
+
+  @Test
   void databaseRejectsOtherSrid() {
     Polygon wgs84 = pentagon(new GeometryFactory(new PrecisionModel(), 4326));
 
