@@ -220,6 +220,12 @@ class ApiContractIT {
         + "]]";
   }
 
+  /** A cut polyline: the outer brackets of {@link #ring} without its ring wrapper. */
+  private static String polyline(double... xy) {
+    String r = ring(xy);
+    return r.substring(1, r.length() - 1);
+  }
+
   private Reply create(String coordinates, String name) throws IOException, InterruptedException {
     return call(
         "POST",
@@ -573,6 +579,62 @@ class ApiContractIT {
     assertThat(hasParent.status()).isEqualTo(409);
     assertThat(hasParent.body().get("type").stringValue())
         .isEqualTo("urn:parcel-service:problem:has-parent");
+  }
+
+  // ---- polyline split ----
+
+  @Test
+  @Order(8)
+  void polylineSplit() throws Exception {
+    String p = create(rect(800, 0, 900, 100), "P").body().get("id").stringValue();
+    String path = parcelPath(p) + "/split" + LAMBERT;
+
+    Reply crossing =
+        call(
+            "POST",
+            SPLIT,
+            path,
+            plan(polyline(790, 50, 860, 50, 860, 20, 840, 20, 840, 110)),
+            JSON,
+            "If-Match",
+            "\"1\"");
+    assertThat(crossing.status()).isEqualTo(422);
+    JsonNode reason = crossing.body().get("reasons").get(0);
+    assertThat(reason.get("code").stringValue()).isEqualTo("plan-line-invalid");
+    assertThat(reason.get("lineIndex").intValue()).isZero();
+    assertThat(reason.get("lineReason").stringValue()).isEqualTo("cut-self-intersects");
+
+    double[] tooMany = new double[2 * 65];
+    for (int i = 0; i < 65; i++) {
+      tooMany[2 * i] = 790 + i;
+      tooMany[2 * i + 1] = 50 + (i % 2);
+    }
+    assertThat(call("POST", SPLIT, path, plan(polyline(tooMany)), JSON, "If-Match", "\"1\"").status())
+        .isEqualTo(400);
+
+    // Bend inside at (850, 50); entry (800, 25) and exit (900, 25) on the side edges.
+    Reply split =
+        call(
+            "POST",
+            SPLIT,
+            path,
+            plan(polyline(790, 20, 850, 50, 910, 20)),
+            JSON,
+            "If-Match",
+            "\"1\"");
+    assertThat(split.status()).isEqualTo(201);
+    JsonNode pieces = split.body().get("pieces");
+    assertThat(pieces).hasSize(2);
+    List<String> areas = new ArrayList<>();
+    for (JsonNode piece : pieces) {
+      areas.add(piece.get("properties").get("areaM2").decimalValue().stripTrailingZeros().toPlainString());
+      List<List<Double>> ring = new ArrayList<>();
+      for (JsonNode q : piece.get("geometry").get("coordinates").get(0)) {
+        ring.add(List.of(q.get(0).doubleValue() - 650000, q.get(1).doubleValue() - 670000));
+      }
+      assertThat(ring).containsAll(pts(800, 25, 850, 50, 900, 25));
+    }
+    assertThat(areas).containsExactlyInAnyOrder("3750", "6250");
   }
 
   // ---- delete ----

@@ -20,6 +20,105 @@
         "line": [[650060000, 670060000], [650040000, 670040000]]
       },
       "expected": { "ok": false, "reason": "cut-misses-parcel" }
+    },
+    {
+      "id": "polyline-bend-inside-square",
+      "description": "Two segments with the bend point inside the square: entry and exit on the side edges.",
+      "input": {
+        "ring": [[650000000, 670000000], [650100000, 670000000], [650100000, 670100000], [650000000, 670100000], [650000000, 670000000]],
+        "line": [[649990000, 670020000], [650050000, 670050000], [650110000, 670020000]]
+      },
+      "expected": { "ok": true, "pieceCount": 2, "pieceAreas2Mm2": ["7500000000", "12500000000"], "parentArea2Mm2": "20000000000", "inserted": [[650000000, 670025000], [650100000, 670025000]] }
+    },
+    {
+      "id": "polyline-concave-field",
+      "description": "U-shaped parcel: the polyline goes down one arm, under the notch and up the other arm; a straight line could not cut it in two.",
+      "input": {
+        "ring": [[650000000, 670000000], [650100000, 670000000], [650100000, 670100000], [650060000, 670100000], [650060000, 670040000], [650040000, 670040000], [650040000, 670100000], [650000000, 670100000], [650000000, 670000000]],
+        "line": [[650020000, 670110000], [650020000, 670020000], [650080000, 670020000], [650080000, 670110000]]
+      },
+      "expected": { "ok": true, "pieceCount": 2, "pieceAreas2Mm2": ["7200000000", "10400000000"], "parentArea2Mm2": "17600000000", "inserted": [[650020000, 670100000], [650080000, 670100000]] }
+    },
+    {
+      "id": "polyline-bends-on-boundary",
+      "description": "Entry and exit are bend points on the boundary: one at the corner (0, 0), one on the right edge; the ends stick out and are ignored.",
+      "input": {
+        "ring": [[650000000, 670000000], [650100000, 670000000], [650100000, 670100000], [650000000, 670100000], [650000000, 670000000]],
+        "line": [[649980000, 669990000], [650000000, 670000000], [650100000, 670050000], [650120000, 670050000]]
+      },
+      "expected": { "ok": true, "pieceCount": 2, "pieceAreas2Mm2": ["5000000000", "15000000000"], "parentArea2Mm2": "20000000000", "inserted": [[650100000, 670050000]] }
+    },
+    {
+      "id": "polyline-segment-through-corner",
+      "description": "The first segment enters exactly through the corner (0, 100), the bend is inside, the exit is on the bottom edge.",
+      "input": {
+        "ring": [[650000000, 670000000], [650100000, 670000000], [650100000, 670100000], [650000000, 670100000], [650000000, 670000000]],
+        "line": [[649990000, 670110000], [650030000, 670070000], [650030000, 669990000]]
+      },
+      "expected": { "ok": true, "pieceCount": 2, "pieceAreas2Mm2": ["5100000000", "14900000000"], "parentArea2Mm2": "20000000000", "inserted": [[650030000, 670000000]] }
+    },
+    {
+      "id": "polyline-self-intersecting",
+      "description": "The last segment crosses the first one.",
+      "input": {
+        "ring": [[650000000, 670000000], [650100000, 670000000], [650100000, 670100000], [650000000, 670100000], [650000000, 670000000]],
+        "line": [[649990000, 670050000], [650060000, 670050000], [650060000, 670020000], [650040000, 670020000], [650040000, 670110000]]
+      },
+      "expected": { "ok": false, "reason": "cut-self-intersects" }
+    },
+    {
+      "id": "polyline-closed",
+      "description": "First and last position are the same point: a closed line.",
+      "input": {
+        "ring": [[650000000, 670000000], [650100000, 670000000], [650100000, 670100000], [650000000, 670100000], [650000000, 670000000]],
+        "line": [[649990000, 669990000], [650110000, 669990000], [650050000, 670120000], [649990000, 669990000]]
+      },
+      "expected": { "ok": false, "reason": "cut-self-intersects" }
+    },
+    {
+      "id": "polyline-repeated-position",
+      "description": "Two consecutive positions are equal.",
+      "input": {
+        "ring": [[650000000, 670000000], [650100000, 670000000], [650100000, 670100000], [650000000, 670100000], [650000000, 670000000]],
+        "line": [[649990000, 670050000], [650050000, 670050000], [650050000, 670050000], [650110000, 670050000]]
+      },
+      "expected": { "ok": false, "reason": "cut-degenerate-line" }
+    },
+    {
+      "id": "polyline-end-inside",
+      "description": "The bend is inside, but so is the last position.",
+      "input": {
+        "ring": [[650000000, 670000000], [650100000, 670000000], [650100000, 670100000], [650000000, 670100000], [650000000, 670000000]],
+        "line": [[649990000, 670050000], [650050000, 670050000], [650050000, 670060000]]
+      },
+      "expected": { "ok": false, "reason": "cut-endpoint-inside" }
+    },
+    {
+      "id": "polyline-leaves-and-reenters",
+      "description": "U-shaped parcel: the middle segment crosses the notch, so the line leaves the parcel and comes back.",
+      "input": {
+        "ring": [[650000000, 670000000], [650100000, 670000000], [650100000, 670100000], [650060000, 670100000], [650060000, 670040000], [650040000, 670040000], [650040000, 670100000], [650000000, 670100000], [650000000, 670000000]],
+        "line": [[650020000, 670110000], [650020000, 670050000], [650080000, 670050000], [650080000, 670110000]]
+      },
+      "expected": { "ok": false, "reason": "cut-more-than-two-pieces" }
+    },
+    {
+      "id": "polyline-bend-touches-boundary",
+      "description": "The bend point lies on the top edge, reached from inside: the line touches the boundary between entry and exit.",
+      "input": {
+        "ring": [[650000000, 670000000], [650100000, 670000000], [650100000, 670100000], [650000000, 670100000], [650000000, 670000000]],
+        "line": [[649990000, 670040000], [650050000, 670100000], [650110000, 670040000]]
+      },
+      "expected": { "ok": false, "reason": "cut-more-than-two-pieces" }
+    },
+    {
+      "id": "polyline-along-edge",
+      "description": "The first segment runs along the bottom edge.",
+      "input": {
+        "ring": [[650000000, 670000000], [650100000, 670000000], [650100000, 670100000], [650000000, 670100000], [650000000, 670000000]],
+        "line": [[649990000, 670000000], [650050000, 670000000], [650050000, 670110000]]
+      },
+      "expected": { "ok": false, "reason": "cut-along-edge" }
     }
   ]
 }

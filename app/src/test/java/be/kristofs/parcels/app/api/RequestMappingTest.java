@@ -177,10 +177,21 @@ class RequestMappingTest {
     assertThat(RequestReader.splitPlan(json("{'lines':[" + line + "]}")).lines()).hasSize(1);
     String max = String.join(",", java.util.Collections.nCopies(32, line));
     assertThat(RequestReader.splitPlan(json("{'lines':[" + max + "]}")).lines()).hasSize(32);
+    String bent = "{'type':'LineString','coordinates':[[1,2],[3,4],[5,6]]}";
+    assertThat(RequestReader.splitPlan(json("{'lines':[" + bent + "]}")).lines().get(0))
+        .hasSize(3);
+    String positions64 = String.join(",", java.util.Collections.nCopies(64, "[1,2]"));
+    assertThat(
+            RequestReader.splitPlan(
+                    json("{'lines':[{'type':'LineString','coordinates':[" + positions64 + "]}]}"))
+                .lines()
+                .get(0))
+        .hasSize(64);
     for (String bad :
         List.of(
             "{'lines':[" + max + "," + line + "]}",
-            "{'lines':[{'type':'LineString','coordinates':[[1,2],[3,4],[5,6]]}]}",
+            "{'lines':[{'type':'LineString','coordinates':[" + positions64 + ",[3,4]]}]}",
+            "{'lines':[{'type':'LineString','coordinates':[[1,2],[3,4],[5]]}]}",
             "{'lines':[{'type':'LineString','coordinates':[[1,2]]}]}",
             "{'lines':[{'type':'Line','coordinates':[[1,2],[3,4]]}]}",
             "{'lines':[" + line + "],'extra':1}",

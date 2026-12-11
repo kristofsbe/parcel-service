@@ -1,5 +1,6 @@
 package be.kristofs.parcels.app.api;
 
+import be.kristofs.parcels.core.geometry.SplitPlanner;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
@@ -55,7 +56,7 @@ final class RequestReader {
     }
   }
 
-  /** {@code SplitPlan}: each line exactly two positions. */
+  /** {@code SplitPlan}: each line 2 to {@value SplitPlanner#MAX_LINE_POSITIONS} positions. */
   record SplitPlanInput(List<List<Position>> lines) {
     SplitPlanInput {
       lines = List.copyOf(lines);
@@ -119,13 +120,15 @@ final class RequestReader {
       JsonNode line = object(lines.get(l), where);
       constant(line, "type", "LineString", where);
       JsonNode coordinates = array(required(line, "coordinates", where), where + ".coordinates");
-      if (coordinates.size() != 2) {
-        throw ApiProblem.badRequest(where + ".coordinates must have exactly 2 positions");
+      if (coordinates.size() < 2 || coordinates.size() > SplitPlanner.MAX_LINE_POSITIONS) {
+        throw ApiProblem.badRequest(
+            where + ".coordinates must have 2 to " + SplitPlanner.MAX_LINE_POSITIONS + " positions");
       }
-      out.add(
-          List.of(
-              position(coordinates.get(0), where + ".coordinates[0]"),
-              position(coordinates.get(1), where + ".coordinates[1]")));
+      List<Position> positions = new ArrayList<>();
+      for (int i = 0; i < coordinates.size(); i++) {
+        positions.add(position(coordinates.get(i), where + ".coordinates[" + i + "]"));
+      }
+      out.add(List.copyOf(positions));
     }
     return new SplitPlanInput(out);
   }
