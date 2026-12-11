@@ -33,7 +33,8 @@ import org.springframework.stereotype.Service;
  * Applies a split plan as one unit of work under the dataset lock (ADR-010):
  *
  * <ol>
- *   <li>load the parent (not found, retired) and compare its version with {@code If-Match};
+ *   <li>load the parent (not found), compare its version with {@code If-Match} (412 if stale), and
+ *       refuse retired parents (409);
  *   <li>load the active parcels; the neighbour candidates are those whose envelope meets the
  *       parent's envelope grown by 1 mm ({@link #neighbourCandidates});
  *   <li>{@link SplitPlanner#planInSet} with the parent and the candidates;
@@ -95,11 +96,11 @@ public class ParcelSplitService {
       return new WriteOutcome.NotFound();
     }
     StoredParcel parent = found.get();
-    if (parent.status() != ParcelStatus.ACTIVE) {
-      return new WriteOutcome.Retired(parcelId);
-    }
     if (parent.version() != expectedVersion) {
       return new WriteOutcome.Stale(parcelId, parent.version());
+    }
+    if (parent.status() != ParcelStatus.ACTIVE) {
+      return new WriteOutcome.Retired(parcelId);
     }
 
     List<StoredParcel> candidates =

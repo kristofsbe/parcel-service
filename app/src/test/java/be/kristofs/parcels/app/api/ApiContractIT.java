@@ -532,7 +532,12 @@ class ApiContractIT {
     Reply bNow = get(PARCEL, parcelPath(b) + LAMBERT);
     assertThat(ringOf(bNow)).isEqualTo(pts(100, 0, 200, 0, 200, 100, 100, 100, 100, 50, 100, 0));
 
-    // The retired parent: 409 for every change.
+    // A stale split against the now-retired parent returns 412 with currentVersion before 409.
+    Reply staleSplit = call("POST", SPLIT, path, cut, JSON, "If-Match", "\"2\"");
+    assertThat(staleSplit.status()).isEqualTo(412);
+    assertThat(staleSplit.body().get("currentVersion").longValue()).isEqualTo(3);
+
+    // The retired parent: 409 for every change when If-Match matches its current version.
     assertThat(call("POST", SPLIT, path, cut, JSON, "If-Match", "\"3\"").status()).isEqualTo(409);
     assertThat(
             call(

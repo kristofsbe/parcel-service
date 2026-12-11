@@ -18,8 +18,28 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  tag-on-main:
+    name: tag on main
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Require tagged commit to be reachable from origin/main
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin main:refs/remotes/origin/main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::tagged commit $GITHUB_SHA is not reachable from origin/main"
+            exit 1
+          fi
+
   verify:
     name: verify
+    needs: [tag-on-main]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -44,6 +64,7 @@ jobs:
 
   proof:
     name: proof
+    needs: [tag-on-main]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -64,6 +85,7 @@ jobs:
 
   property-long:
     name: long property run
+    needs: [tag-on-main]
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -84,6 +106,7 @@ jobs:
 
   mutation:
     name: mutation
+    needs: [tag-on-main]
     runs-on: ubuntu-latest
     # 44 min on ubuntu-latest for 880 mutants (dry run on 0543c4c); 1013 mutants since ADR-018.
     timeout-minutes: 120
