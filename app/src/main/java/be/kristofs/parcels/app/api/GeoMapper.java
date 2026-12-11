@@ -19,8 +19,11 @@ import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
+import org.locationtech.jts.algorithm.Orientation;
 import org.locationtech.jts.geom.Coordinate;
+import org.locationtech.jts.geom.CoordinateArrays;
 import org.locationtech.jts.geom.Geometry;
+import org.locationtech.jts.geom.GeometryFactory;
 import org.locationtech.jts.geom.LineString;
 import org.locationtech.jts.geom.LinearRing;
 import org.locationtech.jts.geom.MultiPolygon;
@@ -208,18 +211,52 @@ final class GeoMapper {
     return out;
   }
 
-  /** The polygonal overlap as a {@code Polygon} or {@code MultiPolygon} DTO. */
+  /**
+   * The polygonal overlap as a {@code Polygon} or {@code MultiPolygon} DTO, its rings in the
+   * contract's output form: shell counter-clockwise, holes clockwise (RFC 7946), each ring starting
+   * at its smallest vertex (x, then y).
+   */
   Object overlap(Geometry overlap) {
     if (overlap instanceof Polygon polygon) {
-      return polygon(polygon);
+      return polygon(oriented(polygon));
     }
     List<List<List<List<BigDecimal>>>> polygons = new ArrayList<>();
     if (overlap instanceof MultiPolygon multi) {
       for (int i = 0; i < multi.getNumGeometries(); i++) {
-        polygons.add(polygon((Polygon) multi.getGeometryN(i)).coordinates());
+        polygons.add(polygon(oriented((Polygon) multi.getGeometryN(i))).coordinates());
       }
     }
     return new Dtos.MultiPolygon(polygons);
+  }
+
+  private static Polygon oriented(Polygon polygon) {
+    GeometryFactory factory = polygon.getFactory();
+    LinearRing[] holes = new LinearRing[polygon.getNumInteriorRing()];
+    for (int i = 0; i < holes.length; i++) {
+      holes[i] = factory.createLinearRing(oriented(polygon.getInteriorRingN(i), false));
+    }
+    return factory.createPolygon(
+        factory.createLinearRing(oriented(polygon.getExteriorRing(), true)), holes);
+  }
+
+  private static Coordinate[] oriented(LinearRing ring, boolean counterClockwise) {
+    Coordinate[] closed = ring.getCoordinates().clone();
+    if (Orientation.isCCW(closed) != counterClockwise) {
+      CoordinateArrays.reverse(closed);
+    }
+    int n = closed.length - 1;
+    int start = 0;
+    for (int i = 1; i < n; i++) {
+      if (closed[i].compareTo(closed[start]) < 0) {
+        start = i;
+      }
+    }
+    Coordinate[] out = new Coordinate[n + 1];
+    for (int i = 0; i < n; i++) {
+      out[i] = closed[(start + i) % n];
+    }
+    out[n] = out[0];
+    return out;
   }
 
   Dtos.OverlapConflict conflict(OverlapConflict c) {

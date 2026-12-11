@@ -8,6 +8,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpHeaders;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
@@ -15,6 +16,7 @@ import java.util.Optional;
 import javax.net.ssl.SSLSession;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /**
  * The contract checker itself is not vacuous: a conforming response passes, and each kind of
@@ -148,5 +150,46 @@ class ContractValidatorTest {
         .isNotEmpty();
     assertThat(validator.violations("DELETE", put, Response.of(204, Map.of(), ""))).isEmpty();
     assertThat(validator.violations("DELETE", put, Response.of(204, Map.of(), "{}"))).isNotEmpty();
+  }
+
+  private static final String OVERLAP =
+      """
+      {"type":"urn:parcel-service:problem:overlap","title":"t","status":422,
+       "conflicts":[{"parcelId":"0f6c1a2e-1111-4222-8333-944455556666","overlapAreaM2":50,
+         "overlap":{"type":"Polygon","coordinates":[[[650000,670000],[650010,670000],[650010,670010],[650000,670000]]]}}]}
+      """;
+
+  /**
+   * Discriminators are enforced, not just annotations: with the {@code OverlapGeometry} mapping of
+   * contract v0.3.1 removed (as in v0.3.0), the implicit mapping sends {@code "Polygon"} to the
+   * parcel {@code Polygon} schema outside the {@code oneOf}, and a valid overlap is rejected.
+   */
+  @Test
+  void discriminatorMappingsAreEnforced(@TempDir Path dir) throws IOException {
+    Map<String, List<String>> problem = Map.of("Content-Type", List.of("application/problem+json"));
+    String create = "/datasets/{datasetId}/parcels";
+    assertThat(validator.violations("POST", create, Response.of(422, problem, OVERLAP))).isEmpty();
+    assertThat(
+            validator.violations(
+                "POST",
+                create,
+                Response.of(422, problem, OVERLAP.replace("\"Polygon\"", "\"MultiPolygon\""))))
+        .as("a Polygon body under the MultiPolygon tag")
+        .isNotEmpty();
+
+    String contract = Files.readString(Path.of("../contracts/openapi.yaml"));
+    String mapping =
+        """
+                mapping:
+                  Polygon: "#/components/schemas/OverlapPolygon"
+                  MultiPolygon: "#/components/schemas/OverlapMultiPolygon"
+        """;
+    assertThat(contract).contains(mapping);
+    Path withoutMapping = dir.resolve("openapi.yaml");
+    Files.writeString(withoutMapping, contract.replace(mapping, ""));
+    assertThat(
+            new ContractValidator(withoutMapping)
+                .violations("POST", create, Response.of(422, problem, OVERLAP)))
+        .isNotEmpty();
   }
 }

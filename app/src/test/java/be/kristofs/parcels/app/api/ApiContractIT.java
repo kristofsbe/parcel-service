@@ -14,6 +14,8 @@ import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -54,6 +56,21 @@ class ApiContractIT {
   private static final String UNKNOWN = "/0f6c1a2e-1111-4222-8333-944455556666";
   private static final String GEO = "application/geo+json";
   private static final String JSON = "application/json";
+  private static final String PROBLEM = "application/problem+json";
+  private static final Set<String> PROBLEM_TYPES =
+      Stream.of(
+              "bad-request",
+              "not-found",
+              "retired",
+              "has-children",
+              "has-parent",
+              "stale",
+              "precondition-required",
+              "invalid-geometry",
+              "overlap",
+              "invalid-split")
+          .map(slug -> "urn:parcel-service:problem:" + slug)
+          .collect(Collectors.toUnmodifiableSet());
 
   @Value("${local.server.port}")
   int port;
@@ -118,11 +135,38 @@ class ApiContractIT {
     } catch (JacksonException notJson) {
       parsed = json.missingNode(); // HTML page, plain-text CORS refusal
     }
+    if (response.headers().firstValue("Content-Type").orElse("").startsWith(PROBLEM)) {
+      for (String v : problemViolations(response.statusCode(), parsed)) {
+        violations.add(method + " " + path + " -> " + response.statusCode() + ": " + v);
+      }
+    }
     if (parsed.has("type") && parsed.path("type").stringValue("").startsWith("urn:")) {
       problemTypes.add(
           template + " " + response.statusCode() + " " + parsed.get("type").stringValue());
     }
     return new Reply(response.statusCode(), response, parsed);
+  }
+
+  /**
+   * Every problem body: one of the contract's problem types, {@code status} equal to the HTTP
+   * status, and a {@code detail} without stack traces or SQL.
+   */
+  static List<String> problemViolations(int status, JsonNode body) {
+    List<String> out = new ArrayList<>();
+    if (!PROBLEM_TYPES.contains(body.path("type").stringValue(""))) {
+      out.add("problem type '" + body.path("type") + "' is not one of the contract's");
+    }
+    if (body.path("status").intValue(-1) != status) {
+      out.add("problem status " + body.path("status") + " differs from HTTP status " + status);
+    }
+    String detail = body.path("detail").stringValue("");
+    for (String leak :
+        List.of("Exception", "\tat ", "SQL", "ERROR:", "org.hibernate", "jdbc", "be.kristofs")) {
+      if (detail.contains(leak)) {
+        out.add("problem detail leaks '" + leak + "': " + detail);
+      }
+    }
+    return out;
   }
 
   private Reply get(@Nullable String template, String path)
@@ -551,7 +595,7 @@ class ApiContractIT {
     assertThat(get(PARCEL, path).status()).isEqualTo(404);
   }
 
-  // ---- outside the contract: CORS, OpenAPI page, unknown crs ----
+  // ---- CORS, OpenAPI page, unknown crs ----
 
   @Test
   @Order(6)
@@ -621,12 +665,15 @@ class ApiContractIT {
     assertThat(docs.body().path("paths").has("/datasets/{datasetId}/parcels/{parcelId}/split"))
         .isTrue();
     assertThat(get(null, "/swagger-ui/index.html").status()).isEqualTo(200);
-    // The contract's description makes an unknown crs a 400, but the GET operations declare no 400
-    // (reported as a contract gap); checked here without the contract validator.
-    Reply unknownCrs = get(null, parcelPath(b) + "?crs=EPSG:31370");
+    // Contract v0.3.1 declares 400 on getParcel and listParcels (unknown crs or status).
+    Reply unknownCrs = get(PARCEL, parcelPath(b) + "?crs=EPSG:31370");
     assertThat(unknownCrs.status()).isEqualTo(400);
     assertThat(unknownCrs.body().get("type").stringValue())
         .isEqualTo("urn:parcel-service:problem:bad-request");
+    assertThat(get(PARCELS, "/datasets/" + dataset + "/parcels?crs=EPSG:31370").status())
+        .isEqualTo(400);
+    assertThat(get(PARCELS, "/datasets/" + dataset + "/parcels?status=retired").status())
+        .isEqualTo(400);
     assertThat(call("POST", null, "/datasets", "{'name':'x'}", "text/plain").status())
         .isEqualTo(415);
   }

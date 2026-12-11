@@ -123,6 +123,15 @@ class ParcelEntity implements Persistable<UUID> {
     this.geom = geom;
   }
 
+  /**
+   * Marks the row changed even when every field is equal, so a replace always gets a new version:
+   * Hibernate skips the update (and the version bump) of an entity whose fields did not change.
+   */
+  void touch() {
+    Instant now = Instant.now();
+    updatedAt = now.isAfter(updatedAt) ? now : updatedAt.plusNanos(1_000);
+  }
+
   public long getVersion() {
     return version;
   }

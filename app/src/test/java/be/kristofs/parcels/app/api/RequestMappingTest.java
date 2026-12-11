@@ -123,6 +123,53 @@ class RequestMappingTest {
         .isEqualTo(ProblemType.BAD_REQUEST);
   }
 
+  /** PostgreSQL text cannot store U+0000; an unpaired surrogate would come back as '?'. */
+  @Test
+  void textThatTheDatabaseCannotStoreIsABadRequest() {
+    for (String bad : List.of("a\\u0000b", "a\\ud800b", "a\\udc00b")) {
+      assertThat(
+              problem(() -> RequestReader.parcel(json(feature(SQUARE, "{'name':'" + bad + "'}"))))
+                  .type())
+          .as(bad)
+          .isEqualTo(ProblemType.BAD_REQUEST);
+      assertThat(
+              problem(() ->
+                      RequestReader.parcel(
+                          json(feature(SQUARE, "{'name':'P','description':'" + bad + "'}"))))
+                  .type())
+          .as(bad)
+          .isEqualTo(ProblemType.BAD_REQUEST);
+      assertThat(problem(() -> RequestReader.dataset(json("{'name':'" + bad + "'}"))).type())
+          .as(bad)
+          .isEqualTo(ProblemType.BAD_REQUEST);
+    }
+    String pair = "\\ud83d\\ude00"; // one supplementary character, a valid pair
+    assertThat(RequestReader.parcel(json(feature(SQUARE, "{'name':'" + pair + "'}"))).name())
+        .isEqualTo("\ud83d\ude00");
+  }
+
+  /** PostgreSQL numeric: up to 131072 digits before the decimal point and 16383 after. */
+  @ParameterizedTest
+  @ValueSource(strings = {"1e131072", "1.5e-16383", "1e-16384", "1e999999999"})
+  void aDeclaredAreaTheDatabaseCannotStoreIsABadRequest(String value) {
+    assertThat(
+            problem(() ->
+                    RequestReader.parcel(
+                        json(feature(SQUARE, "{'name':'P','declaredAreaM2':" + value + "}"))))
+                .type())
+        .isEqualTo(ProblemType.BAD_REQUEST);
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"1e131071", "1e-16383", "12.5"})
+  void aDeclaredAreaInRangeIsKeptExactly(String value) {
+    assertThat(
+            RequestReader.parcel(
+                    json(feature(SQUARE, "{'name':'P','declaredAreaM2':" + value + "}")))
+                .declaredAreaM2())
+        .isEqualByComparingTo(value);
+  }
+
   @Test
   void splitPlanAndDatasetShapes() {
     String line = "{'type':'LineString','coordinates':[[1,2],[3,4]]}";
@@ -307,7 +354,22 @@ class RequestMappingTest {
     assertThat(problem(() -> Http.ifMatch(withIfMatch())).type())
         .isEqualTo(ProblemType.PRECONDITION_REQUIRED);
     for (String bad :
-        List.of("*", "W/\"3\"", "\"1\", \"2\"", "3", "\"0\"", "\"03\"", "\"\"", "", "\"3")) {
+        List.of(
+            "*",
+            "W/\"3\"",
+            "\"1\", \"2\"",
+            "3",
+            "\"0\"",
+            "\"03\"",
+            "\"\"",
+            "",
+            "\"3",
+            "\"-1\"",
+            "\"1 \"",
+            "\"+1\"",
+            "\"1e2\"",
+            "\"\u0661\"", // ARABIC-INDIC DIGIT ONE: Long.parseLong would accept it
+            "\"\uFF11\"")) { // FULLWIDTH DIGIT ONE
       assertThatThrownBy(() -> Http.ifMatch(withIfMatch(bad)))
           .as(bad)
           .isInstanceOfSatisfying(

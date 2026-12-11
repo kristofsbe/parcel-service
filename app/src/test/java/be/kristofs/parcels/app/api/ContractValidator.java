@@ -26,11 +26,10 @@ import tools.jackson.dataformat.yaml.YAMLMapper;
 /**
  * Checks real HTTP responses against {@code contracts/openapi.yaml}: the status is declared for the
  * operation, the media type is one the response declares, the body validates against its schema
- * (JSON Schema 2020-12, the dialect of OpenAPI 3.1 schemas, with formats asserted; {@code
- * discriminator} is only an annotation, as OpenAPI 3.1.1 states, so {@code oneOf} decides: see
- * ADR-010 for the contract's {@code OverlapGeometry} discriminator), every declared header is
- * present and valid, and a response without content has no body. Records which (operation, status)
- * pairs were seen, so a test can require that every declared one was.
+ * (the OpenAPI 3.1 dialect of JSON Schema 2020-12, with formats asserted and {@code discriminator}
+ * mappings enforced, which contract v0.3.1 makes possible for {@code OverlapGeometry}), every
+ * declared header is present and valid, and a response without content has no body. Records which
+ * (operation, status) pairs were seen, so a test can require that every declared one was.
  *
  * <p>networknt json-schema-validator 3.x runs on Jackson 3 ({@code tools.jackson}); nothing here
  * needs Jackson 2.
@@ -50,7 +49,7 @@ final class ContractValidator {
     String document = json.writeValueAsString(contract);
     this.registry =
         SchemaRegistry.withDialect(
-            Dialects.getDraft202012(),
+            Dialects.getOpenApi31(),
             builder ->
                 builder
                     .schemaRegistryConfig(

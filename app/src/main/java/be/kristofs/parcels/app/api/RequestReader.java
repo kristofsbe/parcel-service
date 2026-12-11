@@ -27,6 +27,11 @@ final class RequestReader {
   static final int MAX_DESCRIPTION = 2000;
   static final int MAX_LINES = 32;
 
+  /** PostgreSQL {@code numeric}: at most 131072 digits before and 16383 after the decimal point. */
+  static final int MAX_NUMERIC_INTEGER_DIGITS = 131_072;
+
+  static final int MAX_NUMERIC_SCALE = 16_383;
+
   private static final JsonMapper MAPPER =
       JsonMapper.builder()
           .enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
@@ -92,6 +97,10 @@ final class RequestReader {
       declared = a.decimalValue();
       if (declared.signum() <= 0) {
         throw ApiProblem.badRequest("properties.declaredAreaM2 must be greater than 0");
+      }
+      if (declared.scale() > MAX_NUMERIC_SCALE
+          || declared.precision() - declared.scale() > MAX_NUMERIC_INTEGER_DIGITS) {
+        throw ApiProblem.badRequest("properties.declaredAreaM2 is out of range");
       }
     }
     return new ParcelInput(rings, name, description, declared);
@@ -182,6 +191,10 @@ final class RequestReader {
     int length = s.codePointCount(0, s.length());
     if (length < min || length > max) {
       throw ApiProblem.badRequest(where + " must have " + min + " to " + max + " characters");
+    }
+    // PostgreSQL text cannot hold U+0000, and an unpaired surrogate would be stored as '?'.
+    if (s.codePoints().anyMatch(c -> c == 0 || Character.getType(c) == Character.SURROGATE)) {
+      throw ApiProblem.badRequest(where + " must not contain U+0000 or unpaired surrogates");
     }
     return s;
   }

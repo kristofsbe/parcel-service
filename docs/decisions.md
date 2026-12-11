@@ -249,6 +249,13 @@ Contract issues found (contract unchanged, reported):
 
 Also in this change: `DatasetLock.lock` reads `current_setting('transaction_isolation')` in the lock statement itself and refuses (throws, the transaction rolls back) unless it is `read committed` (`DatasetLockIT`: REPEATABLE READ and SERIALIZABLE refused). CORS origins come from `parcel-service.cors.allowed-origins` (default `http://localhost:5173`).
 
+Review fixes (`ApiAdversarialIT`, each test failed before its fix):
+
+- A replace with identical content returned 200 but kept the version (Hibernate skips the update of an unchanged entity), so a second client holding the old ETag could still write. `ParcelStore.update` now always marks the row changed: every replace gets a new version, as the contract says.
+- A name or description with U+0000 was a 500 (PostgreSQL text cannot hold it); an unpaired surrogate was stored as `?`. Both are now 400 `bad-request`. A `declaredAreaM2` beyond PostgreSQL `numeric` (more than 131072 integer digits or 16383 decimals) was a 500 and is now 400.
+- Overlap rings came back clockwise, as GEOS returns them. They now follow the contract's output form: shell counter-clockwise, holes clockwise, each ring starting at its smallest vertex.
+- With contract v0.3.1 the contract test uses networknt's OpenAPI 3.1 dialect, so discriminator mappings are enforced (`ContractValidatorTest`: with the v0.3.0 `OverlapGeometry` a valid overlap is rejected), and the unknown-`crs` 400 of `getParcel` and `listParcels` is validated like any other response. Every problem body is checked for a contract type, `status` equal to the HTTP status and no stack trace or SQL in `detail`.
+
 ## ADR-011 · API contract v0.3.1 (2026-12-11)
 
 Two contract bugs found by the contract test in the API PR, fixed as a patch (no behaviour change):
