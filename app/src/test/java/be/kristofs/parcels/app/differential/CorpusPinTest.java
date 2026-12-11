@@ -45,7 +45,7 @@ class CorpusPinTest {
     assertThat(Corpus.verifyPin(copy))
         .singleElement(org.assertj.core.api.InstanceOfAssertFactories.STRING)
         .startsWith(Corpus.RESULTS + " sha256 is ")
-        .contains(Corpus.PINS + " pins 8259ec75");
+        .contains(Corpus.PINS + " pins 96915526");
     assertThatThrownBy(() -> Corpus.load(copy)).hasMessageContaining("fixture pin check failed");
   }
 

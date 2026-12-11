@@ -273,11 +273,14 @@ final class Postgis {
         lineWktMm);
   }
 
-  /** Two lines overlap over a positive length inside the target (the same chord). */
-  boolean chordsOverlap(Stored target, String lineA, String lineB) throws SQLException {
+  /**
+   * Two lines have the same part inside the target (the same chord, fixtures 0.2.0): equal as point
+   * sets, so direction and straight-through points do not matter; a shared stretch is not.
+   */
+  boolean sameChord(Stored target, String lineA, String lineB) throws SQLException {
     return bool(
         """
-        SELECT ST_Relate(ST_Intersection(a, t), ST_Intersection(b, t), '1********')
+        SELECT ST_Equals(ST_Intersection(a, t), ST_Intersection(b, t))
           FROM (SELECT geom_mm AS t FROM probe WHERE k = ?) p,
                ST_GeomFromText(?, 0) a, ST_GeomFromText(?, 0) b
         """,
