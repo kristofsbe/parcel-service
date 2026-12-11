@@ -12,6 +12,7 @@ description = "All static gates and tests: lint ledger, gate self-tests, secrets
 run = [
   "lint/check.sh",
   ".github/gate-guard/test.sh",
+  "build/mutation/test.sh",
   "proof/selftest/run.sh",
   "gitleaks git --no-banner --redact .",
   "actionlint",
@@ -24,3 +25,10 @@ run = [
 [tasks.proof]
 description = "Run proof scenarios: mise run proof [scenario] [--seed N]; no scenario = the whole inventory"
 run = "proof/run.sh"
+
+[tasks.mutation]
+description = "PIT on core geometry (ADR-013), then the critical-mutant list and kill-ratio floor in build/mutation/mutation-thresholds.json"
+run = [
+  "./mvnw -B -pl core -P mutation verify",
+  "build/mutation/check.sh",
+]

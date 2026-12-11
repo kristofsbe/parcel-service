@@ -1,0 +1,19 @@
+{
+  "killRatioFloorPercent": 80,
+  "critical": [
+    {
+      "id": "min-area",
+      "class": "be.example.Sample",
+      "method": "tooSmall",
+      "mutator": "ConditionalsBoundaryMutator",
+      "anchor": "return twiceArea < min;"
+    },
+    {
+      "id": "two-pieces",
+      "class": "be.example.Sample",
+      "method": "twoPieces",
+      "mutator": "NegateConditionalsMutator",
+      "anchor": "return pieces != 2;"
+    }
+  ]
+}

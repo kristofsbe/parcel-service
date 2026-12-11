@@ -1,0 +1,158 @@
+{
+  "$comment": "Mutation gate (ADR-013), checked by build/mutation/check.sh after mise run mutation. Each critical mutant must be generated and KILLED; anchor = text on exactly one line of the class source. killRatioFloorPercent = measured kill ratio rounded down; raise it by hand, never lower it to make a run pass.",
+  "killRatioFloorPercent": 74,
+  "critical": [
+    {
+      "id": "grid-snap-scale",
+      "class": "be.kristofs.parcels.core.geometry.GridPoint",
+      "method": "snap",
+      "mutator": "MathMutator",
+      "anchor": "Math.round(c.x * CanonicalGrid.SCALE), Math.round(c.y * CanonicalGrid.SCALE));",
+      "why": "metres to whole millimetres: x 1000, then round"
+    },
+    {
+      "id": "grid-round-half-up-tie",
+      "class": "be.kristofs.parcels.core.geometry.Exact",
+      "method": "roundHalfUp",
+      "mutator": "ConditionalsBoundaryMutator",
+      "anchor": "if (qr[1].signum() < 0) {",
+      "why": "computed points: floor(v + 1/2), a tie goes up"
+    },
+    {
+      "id": "grid-round-half-up-floor",
+      "class": "be.kristofs.parcels.core.geometry.Exact",
+      "method": "roundHalfUp",
+      "mutator": "RemoveConditionalMutator_ORDER_ELSE",
+      "anchor": "if (qr[1].signum() < 0) {",
+      "why": "floor, not truncation toward zero, below zero"
+    },
+    {
+      "id": "cut-two-pieces",
+      "class": "be.kristofs.parcels.core.geometry.Cutter",
+      "method": "check",
+      "mutator": "ConditionalsBoundaryMutator",
+      "anchor": "if (inside > 1) {",
+      "why": "a line that passes through the parcel twice is cut-more-than-two-pieces"
+    },
+    {
+      "id": "cut-two-pieces-removed",
+      "class": "be.kristofs.parcels.core.geometry.Cutter",
+      "method": "check",
+      "mutator": "RemoveConditionalMutator_ORDER_ELSE",
+      "anchor": "if (inside > 1) {",
+      "why": "same check, removed"
+    },
+    {
+      "id": "split-two-pieces-after-snap",
+      "class": "be.kristofs.parcels.core.geometry.SplitPlanner",
+      "method": "run",
+      "mutator": "RemoveConditionalMutator_EQUAL_ELSE",
+      "anchor": "if (mode == Mode.CUT && built.pieces().size() != 2) {",
+      "why": "a single cut that does not give exactly two pieces after snapping is cut-snap-invalid"
+    },
+    {
+      "id": "self-intersection-edges",
+      "class": "be.kristofs.parcels.core.geometry.Exact",
+      "method": "firstSelfIntersection",
+      "mutator": "RemoveConditionalMutator_EQUAL_ELSE",
+      "anchor": "if (segmentsIntersect(a, b, c, d)) {",
+      "why": "two non-adjacent edges that share a point"
+    },
+    {
+      "id": "self-intersection-proper-crossing",
+      "class": "be.kristofs.parcels.core.geometry.Exact",
+      "method": "segmentsIntersect",
+      "mutator": "RemoveConditionalMutator_ORDER_ELSE",
+      "anchor": "return o1 * o2 < 0 && o3 * o4 < 0;",
+      "why": "edges that cross in their interiors"
+    },
+    {
+      "id": "self-intersection-reported",
+      "class": "be.kristofs.parcels.core.geometry.PolygonValidator",
+      "method": "validateGrid",
+      "mutator": "RemoveConditionalMutator_EQUAL_ELSE",
+      "anchor": "if (crossing != null) {",
+      "why": "a crossing makes the ring invalid (self-intersection)"
+    },
+    {
+      "id": "overlap-touches-excluded-grid",
+      "class": "be.kristofs.parcels.core.geometry.Cutter",
+      "method": "interiorsIntersect",
+      "mutator": "RemoveConditionalMutator_EQUAL_IF",
+      "anchor": "&& !a.touches(b);",
+      "why": "intersects AND NOT touches on millimetres: a shared edge is no overlap"
+    },
+    {
+      "id": "overlap-touches-excluded-grid-else",
+      "class": "be.kristofs.parcels.core.geometry.Cutter",
+      "method": "interiorsIntersect",
+      "mutator": "RemoveConditionalMutator_EQUAL_ELSE",
+      "anchor": "&& !a.touches(b);",
+      "why": "same, other branch: containment and equality are overlap"
+    },
+    {
+      "id": "overlap-touches-excluded-metres",
+      "class": "be.kristofs.parcels.core.geometry.Overlap",
+      "method": "interiorsIntersect",
+      "mutator": "RemoveConditionalMutator_EQUAL_IF",
+      "anchor": "return a.intersects(b) && !a.touches(b);",
+      "why": "intersects AND NOT touches for positions off the grid"
+    },
+    {
+      "id": "overlap-touches-excluded-metres-else",
+      "class": "be.kristofs.parcels.core.geometry.Overlap",
+      "method": "interiorsIntersect",
+      "mutator": "RemoveConditionalMutator_EQUAL_ELSE",
+      "anchor": "return a.intersects(b) && !a.touches(b);",
+      "why": "same, other branch"
+    },
+    {
+      "id": "min-area-parcel",
+      "class": "be.kristofs.parcels.core.geometry.PolygonValidator",
+      "method": "validate",
+      "mutator": "ConditionalsBoundaryMutator",
+      "anchor": "if (vp.twiceAreaMm2() < rules.minTwiceAreaMm2()) {",
+      "why": "a parcel of exactly the minimum area is valid"
+    },
+    {
+      "id": "min-area-parcel-removed",
+      "class": "be.kristofs.parcels.core.geometry.PolygonValidator",
+      "method": "validate",
+      "mutator": "RemoveConditionalMutator_ORDER_ELSE",
+      "anchor": "if (vp.twiceAreaMm2() < rules.minTwiceAreaMm2()) {",
+      "why": "below the minimum is below-minimum-area"
+    },
+    {
+      "id": "min-area-piece",
+      "class": "be.kristofs.parcels.core.geometry.SplitPlanner",
+      "method": "run",
+      "mutator": "ConditionalsBoundaryMutator",
+      "anchor": "if (twice < min) {",
+      "why": "a piece of exactly the minimum area is accepted"
+    },
+    {
+      "id": "min-area-piece-removed",
+      "class": "be.kristofs.parcels.core.geometry.SplitPlanner",
+      "method": "run",
+      "mutator": "RemoveConditionalMutator_ORDER_ELSE",
+      "anchor": "if (twice < min) {",
+      "why": "a smaller piece is piece-below-minimum-area"
+    },
+    {
+      "id": "plan-line-full-cut",
+      "class": "be.kristofs.parcels.core.geometry.SplitPlanner",
+      "method": "run",
+      "mutator": "RemoveConditionalMutator_EQUAL_ELSE",
+      "anchor": "if (alone instanceof SplitOutcome.Rejected rejected) {",
+      "why": "every plan line must be a valid single cut of the target alone, else plan-line-invalid"
+    },
+    {
+      "id": "plan-line-full-cut-if",
+      "class": "be.kristofs.parcels.core.geometry.SplitPlanner",
+      "method": "run",
+      "mutator": "RemoveConditionalMutator_EQUAL_IF",
+      "anchor": "if (alone instanceof SplitOutcome.Rejected rejected) {",
+      "why": "same, other branch: a valid line is not refused"
+    }
+  ]
+}

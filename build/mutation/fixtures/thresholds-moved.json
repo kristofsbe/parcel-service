@@ -1,0 +1,12 @@
+{
+  "killRatioFloorPercent": 80,
+  "critical": [
+    {
+      "id": "gone",
+      "class": "be.example.Sample",
+      "method": "tooSmall",
+      "mutator": "ConditionalsBoundaryMutator",
+      "anchor": "return area > min;"
+    }
+  ]
+}

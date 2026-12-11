@@ -308,6 +308,41 @@ Other findings: `ST_Area(geom_mm)` is not exact beyond 2^53: `exact-nearly-colli
 
 Non-vacuity: `aCorruptedResultsEntryIsReported` corrupts an in-memory copy (one area, a parcel-rule reason, a cut reason, a piece vertex, a neighbour's `changed` flag) and asserts that exactly those cases are reported, with readable messages. Shrinking the ST_Split bound to 0.1 fails 6 cases, the metre area bound to 0.01 fails 20 area values. A changed `results.json` fails the pin before anything is compared.
 
+## ADR-013 · Mutation testing: PIT on core geometry, named critical mutants (2026-12-11)
+
+PIT 1.30.2 with pitest-junit5-plugin 1.2.3 (latest release on Maven Central), as the Maven profile `mutation` in `build/gates/pom.xml`. `mise run mutation` runs `./mvnw -pl core -P mutation verify` (unit and property tests first, then PIT) and then `build/mutation/check.sh`; it exits non-zero when the gate fails, so it can gate a release. It runs per release in `release.yml` and via `workflow_dispatch` there, not nightly and not on PRs (no scheduled workflows). Report at a stable path (`timestampedReports` off): `core/target/pit-reports/` (`index.html` and per-package HTML, `mutations.xml`).
+
+- Scope: core only, `be.kristofs.parcels.core.geometry` classes `PolygonValidator`, `SplitPlanner`, `Cutter`, `Exact`, `Overlap`, `CanonicalGrid`, and the helpers holding the rounding and exact arithmetic: `GridPoint`, `Rational`, `RationalPoint`, `ActiveSet` (nested classes included). Not mutated: `Faces`, `Area`, `ValidPolygon`, the records. Tests: every core test (unit, fixture corpus, property tests at full size, 20,000 cases per property).
+- Mutators: `STRONGER` (in 1.30 that is the defaults with the remove-conditional mutators instead of negate-conditionals). 4 threads. Property tests get `PROPERTY_SEED=20261211` so the extra seed is fixed and a run is reproducible.
+- Gate: `build/mutation/mutation-thresholds.json` (gated). 19 named critical mutants that must be generated and `KILLED`; a critical mutant that survives, has no coverage, times out, or is not generated at all (a refactor dropped or moved it) fails. Each entry names class, method, mutator and an anchor: text on exactly one line of the class's source, so the line follows the code and reformatting elsewhere does not break the entry; an anchor that is gone or ambiguous fails. Plus a kill-ratio floor in whole percent (detected / generated), set to the measured ratio rounded down. The floor is raised by hand; there is no automatic ratchet.
+- `build/mutation/test.sh` (in `mise run verify`) runs the checker on fixture reports: one passes; a surviving critical mutant, a missing one, a moved anchor, a ratio under the floor and a missing report each fail with their own message.
+
+Critical mutants (all 19 killed):
+
+| Rule | Where | Mutators |
+|---|---|---|
+| Snap to the 1 mm grid | `GridPoint.snap` (x 1000, round); `Exact.roundHalfUp` (floor(v + 1/2) for computed points: the tie, and floor below zero) | Math; ConditionalsBoundary, RemoveConditional_ORDER_ELSE |
+| Two pieces per cut | `Cutter.check` `inside > 1` (cut-more-than-two-pieces); `SplitPlanner.run` exactly two pieces after snapping (cut-snap-invalid) | ConditionalsBoundary, RemoveConditional_ORDER_ELSE; RemoveConditional_EQUAL_ELSE |
+| Self-intersection | `Exact.firstSelfIntersection` non-adjacent edges meet; `Exact.segmentsIntersect` proper crossing; `PolygonValidator.validateGrid` reports it | RemoveConditional_EQUAL_ELSE / ORDER_ELSE |
+| Overlap = intersects AND NOT touches | `Cutter.interiorsIntersect` (millimetres), `Overlap.interiorsIntersect` (off the grid, metres) | RemoveConditional_EQUAL_IF and _ELSE |
+| Minimum area | `PolygonValidator.validate` (below-minimum-area), `SplitPlanner.run` (piece-below-minimum-area) | ConditionalsBoundary, RemoveConditional_ORDER_ELSE |
+| Plan line is a full single cut | `SplitPlanner.run` (plan-line-invalid) | RemoveConditional_EQUAL_IF and _ELSE |
+
+Six of them survived the first run; `CriticalRulesPropertyTest` (seeded generator, `@ParameterizedTest` over the property seeds, failures print seed and WKT) kills them: rounding below zero and at ties against `Math.floorDiv`; a parcel and two cut pieces of exactly the minimum area (and 1 mm² less); a line a*x + b*y = 1 just past a corner, whose entry and exit both snap onto the corner (one piece after snapping, cut-snap-invalid); one polygon on the grid and one off it overlapping by 0.4 mm (overlap in metres, only touching on the grid), sharing an edge, or 0.4 mm apart. Before the new test no test reached `Overlap.interiorsIntersect` off the grid.
+
+Result: 880 mutants, 657 detected (74.66 %), 194 survived, 29 without coverage; floor 74 %. Runtime 17 min for PIT (20 min for the task, with compile and the plain test run) on a 12-core desktop with 4 threads.
+
+Non-vacuity, locally: with the "area == minimum is valid" check removed from `CriticalRulesPropertyTest` (and PIT narrowed to `PolygonValidator` to save time), `mise run mutation` fails with `critical min-area-parcel: ... PolygonValidator.validate line 136 SURVIVED: changed conditional boundary`, lists the 17 critical mutants outside the narrowed scope as not generated, and reports the ratio (70 %) under the floor. Restored afterwards.
+
+Notable survivors (not on the list):
+
+- `Exact.firstSelfIntersection` fold-back check (`dot > 0`): removing it changes only the reported position; the non-adjacent edge check still finds every fold-back of a ring with 4 or more vertices, and 3 collinear vertices are zero-area first. The boundary `> 0` to `>= 0` is equivalent (collinear with dot 0 means a repeated vertex).
+- `Exact.segmentsIntersect`: boundary mutants on the proper-crossing test are equivalent once the collinear cases are handled above; some collinear-touch branches survive.
+- `Exact.twiceSignedArea` BigInteger fallback: no coverage; the extent keeps every sum inside `long`.
+- `GridPoint.inExtent` (no coverage in core) and the boundaries of `CanonicalGrid.inExtent`: positions exactly on the extent edge are not generated.
+- `Cutter.build` (30) and `Cutter.check` (16): defensive snap checks and stop bookkeeping that the generated cuts do not reach separately.
+- `SplitPlanner.areaChangeBoundDoubledMm2` (7): the bound is only checked as an upper bound; `PolygonValidator.distinctConsecutive` (8): the too-many-positions count off by one is not pinned.
+
 ## ADR-014 · Validity also checked on the millimetre copy (2026-12-11)
 
 The differential test (ADR-012) found `validate.json/exact-long-edge-touch`: a ring that touches itself exactly at one grid point on a 290 km edge. GEOS calls it valid in metres (the point is not an exact double there) and invalid on the integer-millimetre copy, as core and parcel-geom do. Core refuses it before any write, but `parcel_geom_valid` alone would let a direct SQL insert store it. V3 adds `parcel_geom_valid_on_grid CHECK (ST_IsValid(geom_mm))`, named to sort after `parcel_geom_valid` so ordinary invalid rings keep reporting the original constraint (PostgreSQL checks CHECK constraints in name order). Test: `ParcelRoundTripIT.databaseRejectsRingThatTouchesItselfExactlyInMillimetres`. The differential allowlist entry stays: it records the metre-vs-millimetre disagreement in PostGIS itself.
