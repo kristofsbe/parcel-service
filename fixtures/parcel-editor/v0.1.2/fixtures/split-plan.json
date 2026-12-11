@@ -1,6 +1,6 @@
 {
   "$schema": "./schema/fixtures.schema.json",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "category": "split-plan",
   "cases": [
     {
@@ -363,6 +363,67 @@
         "reason": "plan-line-invalid",
         "lineIndex": 0,
         "lineReason": "cut-more-than-two-pieces"
+      }
+    },
+    {
+      "id": "sliver-line-refuses-plan",
+      "description": "Each line is first checked alone as a full cut of the parcel, minimum area included. Line 0 (x = 650050000) halves the 100 m square. Line 1 (x = 650000009) alone leaves a 9 mm x 100,000 mm strip: 900,000 mm2 (doubled 1,800,000), below the 1 m2 default minimum (doubled 2,000,000). The plan is refused at line 1 with lineReason piece-below-minimum-area, before the lines are judged together.",
+      "input": {
+        "ring": [
+          [650000000, 670000000],
+          [650100000, 670000000],
+          [650100000, 670100000],
+          [650000000, 670100000],
+          [650000000, 670000000]
+        ],
+        "lines": [
+          [
+            [650050000, 669990000],
+            [650050000, 670110000]
+          ],
+          [
+            [650000009, 669990000],
+            [650000009, 670110000]
+          ]
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "reason": "plan-line-invalid",
+        "lineIndex": 1,
+        "lineReason": "piece-below-minimum-area"
+      }
+    },
+    {
+      "id": "snap-collapsing-line-refuses-plan",
+      "description": "Each line is first checked alone as a full cut of the parcel, snap validity included. The 100 m square has a 100 m spike, 2 mm wide at its base: (650100000, 670049999), tip (650200000, 670050000), (650100000, 670050001). Line 0 (x = 650050000) cuts the square into valid pieces (doubled areas 10000000000 and 10000200000). Line 1 (x = 650170000) alone meets the spike edges at the exact points y = 670049999.7 and y = 670050000.3; both snap to (650170000, 670050000). The tip piece then has 2 distinct vertices, and the parent with inserted vertices visits that vertex twice. The plan is refused at line 1 with lineReason cut-snap-invalid, before the lines are judged together.",
+      "input": {
+        "ring": [
+          [650000000, 670000000],
+          [650100000, 670000000],
+          [650100000, 670049999],
+          [650200000, 670050000],
+          [650100000, 670050001],
+          [650100000, 670100000],
+          [650000000, 670100000],
+          [650000000, 670000000]
+        ],
+        "lines": [
+          [
+            [650050000, 669990000],
+            [650050000, 670110000]
+          ],
+          [
+            [650170000, 670049000],
+            [650170000, 670051000]
+          ]
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "reason": "plan-line-invalid",
+        "lineIndex": 1,
+        "lineReason": "cut-snap-invalid"
       }
     },
     {

@@ -4,7 +4,7 @@ import org.jspecify.annotations.Nullable;
 import org.locationtech.jts.geom.Coordinate;
 
 /**
- * Why a polygon is not a valid parcel shape. Codes are parcel-editor's fixture codes (v0.1.1,
+ * Why a polygon is not a valid parcel shape. Codes are parcel-editor's fixture codes (v0.1.2,
  * {@code grid.json} {@code reasonCodes}) plus two server-only rules.
  *
  * @param code stable machine code, one of the constants below

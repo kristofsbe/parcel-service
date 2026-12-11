@@ -17,7 +17,7 @@ import org.locationtech.jts.geom.PrecisionModel;
 import org.locationtech.jts.operation.valid.IsValidOp;
 
 /**
- * Cuts a parent ring with lines, exactly as parcel-editor's fixtures v0.1.1 describe ({@code
+ * Cuts a parent ring with lines, exactly as parcel-editor's fixtures v0.1.2 describe ({@code
  * grid.json} {@code snapping}, {@code sharedEdgeRule}, {@code splitConservation}).
  *
  * <ol>
@@ -215,7 +215,7 @@ final class Cutter {
     for (RationalPoint e : boundaryPoints) {
       GridPoint exactGrid = e.asGridPoint();
       // At an existing parent vertex the point is used as is: the parent gets nothing, but a
-      // neighbour edge that strictly contains it still gets it (fixtures v0.1.1).
+      // neighbour edge that strictly contains it still gets it (fixtures v0.1.2).
       boolean atVertex = exactGrid != null && parentVertices.contains(exactGrid);
       GridPoint s = snapped.computeIfAbsent(e, RationalPoint::snapped);
       for (int i = 0; i < n && !atVertex; i++) {

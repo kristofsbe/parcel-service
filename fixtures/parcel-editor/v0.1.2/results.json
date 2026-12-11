@@ -1,18 +1,18 @@
 {
   "generator": {
     "package": "@kristofsbe/parcel-geom",
-    "version": "0.1.1",
-    "gitSha": "00bd845703c3194813084eeacba14b3fe5a70e19"
+    "version": "0.2.1",
+    "gitSha": "692185f4caf3fb99af7b7727022e65cca477b148"
   },
-  "fixturesVersion": "0.1.1",
+  "fixturesVersion": "0.1.2",
   "fixturesSha256": {
-    "grid.json": "fe80c67ad32f83c0ce61264f659908d42a380b2dc80b0b81c7149d631b4fae0e",
-    "validate.json": "cd1c268a2aaa6e0e279119e8fb6aff42b688d895b15fb82cdc9520f4f3ff48ff",
-    "cut.json": "e0643e4f1b22e83eda3d575c2b1d0a5596c0cd26c9a90e89b753aab76dd18a54",
-    "split-plan.json": "cc6680822710b85ac7535d9ee91ac76cc498a930b0629d0f0a81c51cbce2a5c1",
-    "divide.json": "9105f5de8927036cbe03645227066632562e3560685939a887425a7562dd9d4e",
-    "neighbour-cut.json": "e6d3c300490d87e822664270453b01fa3411907bd7c64b9d69baa7ea50004363",
-    "roundtrip.json": "500c9ed0538d176b05592e25145f76bf48d9524a200132f726345ca68478842e"
+    "grid.json": "c6319ca203ea677bca61d6c0f50f7895b32d88d00a58bce4a451520a8e409775",
+    "validate.json": "c3b69564e26e599d1ff77a88f76ec150c4b95b9c106f0250524ac3e3aebd02d8",
+    "cut.json": "bd64bdf1d11f1fbc0ba2104f3f220d409d7a8fcff777828f08612e76006fbdba",
+    "split-plan.json": "70d9e6316de70b44dbd1d65fb479f9cb5ef7dec891840996f27f476926b0be16",
+    "divide.json": "72a215475b8733949e3c10f15d4dac9503aac4a0b9e29720b0782d17a8361a71",
+    "neighbour-cut.json": "8a1336faf242c937172eea5a97ec475ecfa33cd740ac85c34101a9c5f036fada",
+    "roundtrip.json": "6755558ae559851ce5c117111b741513bdc644b5e2912f72753b5b466a92f964"
   },
   "results": {
     "validate": [
@@ -1644,6 +1644,20 @@
         "reason": "plan-line-invalid",
         "lineIndex": 0,
         "lineReason": "cut-more-than-two-pieces"
+      },
+      {
+        "id": "sliver-line-refuses-plan",
+        "ok": false,
+        "reason": "plan-line-invalid",
+        "lineIndex": 1,
+        "lineReason": "piece-below-minimum-area"
+      },
+      {
+        "id": "snap-collapsing-line-refuses-plan",
+        "ok": false,
+        "reason": "plan-line-invalid",
+        "lineIndex": 1,
+        "lineReason": "cut-snap-invalid"
       },
       {
         "id": "duplicate-line",

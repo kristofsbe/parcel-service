@@ -15,7 +15,7 @@ import org.locationtech.jts.geom.PrecisionModel;
  * grid. Input is snapped explicitly with {@link #snap(Geometry)}; the validator refuses positions
  * that are not grid points ({@code non-integer-coordinate}) instead of snapping silently.
  *
- * <p>Rounding rule (parcel-editor fixtures v0.1.1, {@code grid.json} {@code snapping}): per axis
+ * <p>Rounding rule (parcel-editor fixtures v0.1.2, {@code grid.json} {@code snapping}): per axis
  * floor(v + 1/2), half a millimetre toward positive infinity. For input in metres that is {@code
  * Math.round(x * 1000) / 1000}, what JTS {@code PrecisionModel.makePrecise} does for this scale;
  * computed points (cut intersections) are rounded from their exact rational value instead.
