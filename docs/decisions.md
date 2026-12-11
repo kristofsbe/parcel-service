@@ -86,3 +86,14 @@ Changes after the step-0 review, released as `contract-v0.2.0`. Supersedes the m
 - 400 vs 422: the request schema checks JSON shape only. Every geometric rule, including ring size, closure and holes, is a 422 reason code, so the editor always gets a code.
 - Overlap conflicts return only the polygonal part of the intersection, typed as Polygon or MultiPolygon.
 - Browser access through CORS (configurable origins; preflight allows `If-Match`; `ETag`, `Location`, `Content-Crs` exposed), chosen over a dev proxy because it can be tested in this repo.
+
+## ADR-008 · API contract v0.3: aligned with the shared fixtures 0.1.0 (2026-12-11)
+
+parcel-editor published `parcel-fixtures` 0.1.0 and `results.json` (release v0.1.0, pinned by sha256). Released as `contract-v0.3.0`; a minor bump because reason codes change (no client used v0.2 yet).
+
+- `grid.json` is the authority for geometry rules, reason codes, check order, canonical ring form, extent, cut-point snapping and area conservation. The contract points to it instead of restating values.
+- Reason codes are the fixture codes; one reason is returned, the first in `checkOrder`. Server-only extras: `too-many-positions` and `below-minimum-area` (the fixtures' validate has no minimum-area check), checked after the fixture rules.
+- Split reasons: `plan-empty`, `plan-line-invalid` with `lineIndex` and `lineReason` (single-cut code), `plan-duplicate-line`, `cut-snap-invalid`, `piece-below-minimum-area`. `pieceCount` dropped. An empty plan is now 422, not a schema 400.
+- Cut lines are two-position LineStrings, as in the fixtures.
+- EPSG:3812 input must be on the grid (≤ 3 decimals in metres); off-grid metres are refused with `non-integer-coordinate` instead of being snapped. WGS84 input is rounded to the grid by the fixtures' `toGrid` rule. Output WGS84 has 9 decimals, half up.
+- Output rings use the fixtures' canonical form. `/rules` reports `fixturesVersion` and the extent.

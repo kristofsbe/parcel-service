@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: parcel-service
-  version: 0.2.0
+  version: 0.3.0
   summary: Parcel register with server-side geometry rules.
   description: |
     Stores land parcels as GeoJSON. The server checks every shape, refuses
@@ -9,10 +9,17 @@ info:
 
     Rules that hold for every write:
     - Geometry is a GeoJSON `Polygon` with one ring (no holes).
-    - Coordinates are snapped to the canonical grid: EPSG:3812 (Belgian
-      Lambert 2008), 1 mm. Validation and area run on the snapped shape.
-      The rounding rule is the one in the shared fixtures published by
-      parcel-editor.
+    - Every shape lives on the canonical grid: EPSG:3812 (Belgian Lambert
+      2008), integer millimetres. WGS84 input is projected and rounded to
+      the grid (metres × 1000, round half toward +infinity). EPSG:3812
+      input must already be on the grid: at most 3 decimals in metres,
+      otherwise 422 `non-integer-coordinate`. Validation and area run on
+      grid coordinates.
+    - Geometry rules, reason codes, check order, canonical ring form, the
+      grid extent, snapping of cut points and area conservation follow the
+      shared fixtures published by parcel-editor (`parcel-fixtures` 0.1.0,
+      `grid.json`). Where this document and `grid.json` differ, `grid.json`
+      wins.
     - Two active parcels in the same dataset may share edges but their
       interiors never intersect. Containment and equality count as overlap.
       Retired parcels (parents of a split) are not part of this rule: they
@@ -29,8 +36,12 @@ info:
     WGS84 round trip: every WGS84 position the server returns projects and
     snaps back to exactly the grid point it was generated from. A client
     that reads a parcel, changes only its name and saves it back therefore
-    never moves a vertex, shared vertices included. Decimal places and tie
-    rules are those of the shared fixtures.
+    never moves a vertex, shared vertices included. Output degrees have 9
+    decimals (the binary value rounded half up), as in `grid.json` `wgs84`.
+
+    Output rings are in canonical form: closed, counter-clockwise, starting
+    at the lexicographically smallest vertex (smallest x, then y),
+    collinear vertices kept, consecutive duplicates removed.
 
     Request validation has two levels:
     - 400 `bad-request`: the body is not the expected JSON shape (not
@@ -441,8 +452,21 @@ components:
   schemas:
     Rules:
       type: object
-      required: [grid, minAreaM2, maxVertices, areaCrs]
+      required: [grid, minAreaM2, maxVertices, areaCrs, extent, fixturesVersion]
       properties:
+        fixturesVersion:
+          type: string
+          description: Version of the shared fixtures whose rules the server follows.
+          examples: ["0.1.0"]
+        extent:
+          description: Allowed area in EPSG:3812 metres (inclusive). Points outside give `out-of-extent`.
+          type: object
+          required: [minX, minY, maxX, maxY]
+          properties:
+            minX: {type: number}
+            minY: {type: number}
+            maxX: {type: number}
+            maxY: {type: number}
         grid:
           type: object
           required: [crs, resolutionM]
@@ -459,7 +483,7 @@ components:
           description: Area is planar area in this CRS, computed on the snapped shape.
         minAreaM2:
           type: number
-          description: Smallest allowed parcel or split piece.
+          description: Smallest allowed parcel or split piece (default 1).
         maxVertices:
           type: integer
           description: Largest allowed number of distinct ring positions.
@@ -516,7 +540,11 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/LinearRing"
-    LineString:
+    CutLine:
+      description: |
+        A straight cut: a LineString with exactly two positions. Each end
+        lies outside the parcel or on its boundary
+        (`cut-endpoint-inside` otherwise).
       type: object
       required: [type, coordinates]
       properties:
@@ -526,6 +554,7 @@ components:
         coordinates:
           type: array
           minItems: 2
+          maxItems: 2
           items:
             $ref: "#/components/schemas/Position"
     OverlapPolygon:
@@ -665,12 +694,13 @@ components:
       required: [lines]
       properties:
         lines:
-          description: Cut lines. Each must cut the parent into exactly two pieces on its own.
+          description: |
+            Cut lines. Each must cut the parent into exactly two pieces on
+            its own. An empty list is 422 `plan-empty`.
           type: array
-          minItems: 1
           maxItems: 32
           items:
-            $ref: "#/components/schemas/LineString"
+            $ref: "#/components/schemas/CutLine"
     SplitResult:
       type: object
       required: [parent, pieces, updatedNeighbours]
@@ -734,11 +764,16 @@ components:
       properties:
         code:
           description: |
-            Stable machine code. Known values (aligned with parcel-geom's
-            reason codes once its fixtures are published):
-            `not-closed`, `too-few-positions`, `too-many-positions`,
-            `holes-not-supported`, `self-intersection`, `repeated-position`,
-            `collapsed-by-grid`, `below-minimum-area`, `out-of-range`.
+            Stable machine code. Codes and meanings are those of the shared
+            fixtures (`grid.json` `reasonCodes`); when several checks fail,
+            the first in `grid.json` `checkOrder` is reported.
+            From the fixtures: `geojson-invalid` (fewer than 4 positions or
+            non-finite numbers), `not-closed`, `holes-not-supported`,
+            `non-integer-coordinate`, `out-of-extent`, `too-few-vertices`,
+            `duplicate-vertex`, `zero-area`, `self-intersection`.
+            Server only: `too-many-positions` (more than `maxVertices`) and
+            `below-minimum-area` (area under `minAreaM2`), checked after
+            the fixture rules.
             Clients must accept unknown codes.
           type: string
         message:
@@ -755,6 +790,7 @@ components:
             type:
               const: "urn:parcel-service:problem:invalid-geometry"
             reasons:
+              description: One entry, the first failing check.
               type: array
               minItems: 1
               items:
@@ -790,9 +826,13 @@ components:
       properties:
         code:
           description: |
-            Known values: `not-two-pieces` (a line crosses the boundary
-            more than twice or touches it without cutting), `does-not-cut`,
-            `piece-below-minimum-area`, `invalid-piece`, `invalid-line`.
+            Codes from the shared fixtures, reported in `grid.json`
+            `checkOrder.splitPlan` order: `plan-empty`, `plan-line-invalid`
+            (one line is not a valid two-piece cut of the parent; see
+            `lineIndex` and `lineReason`), `plan-duplicate-line`,
+            `cut-snap-invalid` (after snapping a piece, the parent or a
+            neighbour would be invalid, or two would overlap),
+            `piece-below-minimum-area`.
             Clients must accept unknown codes.
           type: string
         message:
@@ -800,9 +840,14 @@ components:
         lineIndex:
           description: Index into `lines` when one line is the cause.
           type: [integer, "null"]
-        pieceCount:
-          description: Number of pieces this line alone would produce.
-          type: [integer, "null"]
+        lineReason:
+          description: |
+            For `plan-line-invalid`: the single-cut code, in
+            `checkOrder.cut` order: `non-integer-coordinate`,
+            `out-of-extent`, `cut-degenerate-line`, `cut-endpoint-inside`,
+            `cut-along-edge`, `cut-misses-parcel`,
+            `cut-more-than-two-pieces`.
+          type: [string, "null"]
     InvalidSplitProblem:
       allOf:
         - $ref: "#/components/schemas/Problem"
