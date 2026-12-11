@@ -276,6 +276,77 @@ final class Gen {
     return lines;
   }
 
+  /**
+   * A cut polyline of 2 to 8 positions: ends well outside the parent or on its boundary, bend
+   * points inside it, anywhere in its envelope (so in concave parents some leave and re-enter), at
+   * vertices or on edges; sometimes closed, folded back or with a repeated position.
+   */
+  LineString polyline(ValidPolygon parent) {
+    List<GridPoint> ring = parent.ring();
+    Envelope env = parent.polygon().getEnvelopeInternal();
+    long reach =
+        Math.round(Math.hypot(env.getWidth(), env.getHeight()) * CanonicalGrid.SCALE) + 1_000;
+    GridPoint centre = GridPoint.snap(env.centre());
+    List<GridPoint> points = new ArrayList<>();
+    points.add(r.nextInt(5) == 0 ? boundaryPoint(ring) : outside(centre, reach));
+    int bends = between(0, 6);
+    for (int i = 0; i < bends; i++) {
+      int mode = r.nextInt(10);
+      if (mode <= 5) {
+        points.add(interiorPoint(parent));
+      } else if (mode <= 7) {
+        points.add(
+            GridPoint.snap(
+                new Coordinate(
+                    env.getMinX() + r.nextDouble() * env.getWidth(),
+                    env.getMinY() + r.nextDouble() * env.getHeight())));
+      } else if (mode == 8) {
+        points.add(ring.get(r.nextInt(ring.size())));
+      } else {
+        points.add(boundaryPoint(ring));
+      }
+    }
+    points.add(r.nextInt(5) == 0 ? boundaryPoint(ring) : outside(centre, reach));
+    if (r.nextInt(3) > 0) {
+      // Mostly bends in order along the line from start to end, as a user draws one.
+      GridPoint s = points.get(0);
+      GridPoint e = points.get(points.size() - 1);
+      List<GridPoint> middle = new ArrayList<>(points.subList(1, points.size() - 1));
+      middle.sort(
+          java.util.Comparator.comparingLong(
+              q -> (q.x() - s.x()) * (e.x() - s.x()) + (q.y() - s.y()) * (e.y() - s.y())));
+      for (int i = 0; i < middle.size(); i++) {
+        points.set(i + 1, middle.get(i));
+      }
+    }
+    int odd = r.nextInt(40);
+    if (odd == 0) {
+      points.set(points.size() - 1, points.get(0)); // closed
+    } else if (odd == 1 && points.size() >= 3) {
+      int i = r.nextInt(points.size() - 1);
+      points.add(i + 1, points.get(i)); // repeated position
+    } else if (odd == 2 && points.size() >= 3) {
+      points.add(points.get(points.size() - 3)); // back over an earlier position
+    }
+    return line(points.toArray(GridPoint[]::new));
+  }
+
+  /** One to three polylines. */
+  List<LineString> polylinePlan(ValidPolygon parent) {
+    int count = between(1, 3);
+    List<LineString> lines = new ArrayList<>();
+    for (int i = 0; i < count; i++) {
+      lines.add(polyline(parent));
+    }
+    return lines;
+  }
+
+  private GridPoint outside(GridPoint centre, long reach) {
+    double a = r.nextDouble() * 2 * Math.PI;
+    return new GridPoint(
+        centre.x() + Math.round(reach * Math.cos(a)), centre.y() + Math.round(reach * Math.sin(a)));
+  }
+
   private LineString lineThrough(GridPoint v, long reach) {
     long dx;
     long dy;
