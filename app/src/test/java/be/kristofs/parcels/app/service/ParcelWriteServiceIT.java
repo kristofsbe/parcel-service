@@ -25,6 +25,8 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.locationtech.jts.geom.Polygon;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -128,6 +130,18 @@ class ParcelWriteServiceIT {
     assertThat(service.replace(datasetId, id, 1, rect(0, 0, 5, 5), "P", null, null))
         .isEqualTo(new Stale(id, 3));
     assertThat(db.storedEquals(id, rect(0, 0, 12, 10))).isTrue();
+  }
+
+  @ParameterizedTest(name = "expected version {0}")
+  @ValueSource(longs = {0, -1, Long.MIN_VALUE, Long.MAX_VALUE, 2})
+  void impossibleExpectedVersionsAreStaleAndChangeNothing(long expected) {
+    UUID id = created(rect(0, 0, 10, 10));
+
+    assertThat(service.replace(datasetId, id, expected, rect(0, 0, 5, 5), "P", null, null))
+        .isEqualTo(new Stale(id, 1));
+    assertThat(service.delete(datasetId, id, expected)).isEqualTo(new Stale(id, 1));
+    assertThat(db.storedEquals(id, rect(0, 0, 10, 10))).isTrue();
+    assertThat(store.find(datasetId, id)).get().extracting(StoredParcel::version).isEqualTo(1L);
   }
 
   @Test

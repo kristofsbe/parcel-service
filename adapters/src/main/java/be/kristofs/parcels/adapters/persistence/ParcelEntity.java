@@ -25,7 +25,7 @@ import org.springframework.data.domain.Persistable;
  */
 @Entity
 @Table(name = "parcel")
-public class ParcelEntity implements Persistable<UUID> {
+class ParcelEntity implements Persistable<UUID> {
 
   /** The contract starts versions at 1; Hibernate keeps a preset version on insert. */
   public static final long FIRST_VERSION = 1;

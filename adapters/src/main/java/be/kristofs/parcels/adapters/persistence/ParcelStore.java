@@ -23,7 +23,7 @@ public class ParcelStore {
   private final ParcelRepository parcels;
   private final DatasetRepository datasets;
 
-  public ParcelStore(ParcelRepository parcels, DatasetRepository datasets) {
+  ParcelStore(ParcelRepository parcels, DatasetRepository datasets) {
     this.parcels = parcels;
     this.datasets = datasets;
   }

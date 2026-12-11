@@ -130,6 +130,41 @@ class OverlapBackstopIT {
   }
 
   @Test
+  void rejectsMovingAParcelIntoADatasetWhereItOverlaps() throws SQLException {
+    commitInsert(datasetId, rect(0, 0, 10, 10));
+    UUID elsewhere = commitInsert(newDataset(), rect(2, 2, 8, 8));
+
+    try (Connection c = begin()) {
+      update(c, "UPDATE parcel SET dataset_id = ? WHERE id = ?", datasetId, elsewhere);
+      assertThatThrownBy(c::commit)
+          .isInstanceOfSatisfying(
+              SQLException.class, e -> assertThat(e.getSQLState()).isEqualTo(EXCLUSION_VIOLATION));
+    }
+    assertThat(rows(datasetId)).isEqualTo(1);
+  }
+
+  /**
+   * The deferred check re-reads the row by id at commit. If the id changes after the insert, the
+   * insert's check finds nothing, so the id change itself must queue a check.
+   */
+  @Test
+  void rejectsAnOverlappingRowWhoseIdChangesInTheSameTransaction() throws SQLException {
+    commitInsert(datasetId, rect(0, 0, 10, 10));
+    UUID inserted = UUID.randomUUID();
+    UUID renamed = UUID.randomUUID();
+
+    try (Connection c = begin()) {
+      insert(c, datasetId, inserted, rect(5, 5, 15, 15), null);
+      update(c, "UPDATE parcel SET id = ? WHERE id = ?", renamed, inserted);
+      assertThatThrownBy(c::commit)
+          .isInstanceOfSatisfying(
+              SQLException.class, e -> assertThat(e.getSQLState()).isEqualTo(EXCLUSION_VIOLATION));
+    }
+    assertThat(rows(datasetId)).isEqualTo(1);
+    assertThat(activeOverlapPairs(datasetId)).isZero();
+  }
+
+  @Test
   void splitInOneTransactionPassesEvenWithPiecesInsertedBeforeTheParentIsRetired()
       throws SQLException {
     UUID parent = commitInsert(datasetId, rect(0, 0, 10, 10));

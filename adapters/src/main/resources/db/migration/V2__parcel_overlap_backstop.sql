@@ -47,8 +47,10 @@ BEGIN
 END
 $$;
 
+-- Every column the check reads: an id change queues a check for the new id (the insert's own
+-- check looks the row up by its old id and finds nothing).
 CREATE CONSTRAINT TRIGGER parcel_no_overlap
-    AFTER INSERT OR UPDATE OF geom, status, dataset_id ON parcel
+    AFTER INSERT OR UPDATE OF id, geom, status, dataset_id ON parcel
     DEFERRABLE INITIALLY DEFERRED
     FOR EACH ROW
     EXECUTE FUNCTION parcel_no_overlap();

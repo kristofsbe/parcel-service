@@ -1,5 +1,7 @@
 package be.kristofs.parcels.adapters.persistence;
 
+import static be.kristofs.parcels.adapters.persistence.Shapes.X0;
+import static be.kristofs.parcels.adapters.persistence.Shapes.Y0;
 import static be.kristofs.parcels.adapters.persistence.Shapes.polygon;
 import static be.kristofs.parcels.adapters.persistence.Shapes.rect;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -18,8 +20,10 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.locationtech.jts.geom.Envelope;
 import org.locationtech.jts.geom.GeometryFactory;
 import org.locationtech.jts.geom.Polygon;
+import org.locationtech.jts.geom.Polygonal;
 import org.locationtech.jts.geom.PrecisionModel;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
@@ -114,6 +118,59 @@ class OverlapQueryIT {
     List<OverlapConflict> pushedConflicts =
         tx.execute(status -> overlaps.conflicts(dataset, pushed, List.of()));
     assertThat(pushedConflicts).hasSize(1);
+  }
+
+  @Test
+  void oneSquareMillimetreAtACornerIsAConflictInMetres() {
+    List<OverlapConflict> conflicts = conflicts(rect(9.999, 9.999, 20, 20), List.of());
+
+    assertThat(conflicts)
+        .singleElement()
+        .satisfies(c -> assertThat(c.parcelId()).isEqualTo(square));
+    OverlapConflict c = conflicts.getFirst();
+    assertThat(c.overlapAreaM2()).isCloseTo(1e-6, within(1e-12));
+    assertThat(c.overlap().getGeometryType()).isEqualTo("Polygon");
+    assertThat(c.overlap().getEnvelopeInternal().getMinX()).isCloseTo(X0 + 9.999, within(1e-6));
+    assertThat(c.overlap().getEnvelopeInternal().getMaxY()).isCloseTo(Y0 + 10, within(1e-6));
+  }
+
+  @Test
+  void sharedSlantedEdgeOffTheDoubleGridIsNotAConflict() {
+    UUID dataset = UUID.randomUUID();
+    datasets.save(new DatasetEntity(dataset, "slant"));
+    insert(dataset, polygon(0, 0, 3.001, 7.003, -5, 7.003, -5, 0));
+
+    List<OverlapConflict> conflicts =
+        tx.execute(status ->
+            overlaps.conflicts(dataset, polygon(0, 0, 10, 0, 10, 7.003, 3.001, 7.003), List.of()));
+
+    assertThat(conflicts).isEmpty();
+  }
+
+  /**
+   * The candidate overlaps the square in a 2 x 2 block and also touches its left edge along a
+   * separate segment, so the raw intersection is a GeometryCollection of a polygon and a line. Only
+   * the polygonal part comes back (the contract allows Polygon or MultiPolygon), in metres.
+   */
+  @Test
+  void overlapIsPolygonalOnlyWhenTheIntersectionAlsoHasALine() {
+    Polygon hook = polygon(-5, 0, 0, 0, 0, 5, -2, 5, -2, 12, 8, 12, 8, 8, 12, 8, 12, 14, -5, 14);
+
+    List<OverlapConflict> conflicts = conflicts(hook, List.of());
+
+    assertThat(conflicts)
+        .singleElement()
+        .satisfies(c -> assertThat(c.parcelId()).isEqualTo(square));
+    OverlapConflict c = conflicts.getFirst();
+    assertThat((Object) c.overlap()).isInstanceOf(Polygonal.class);
+    assertThat(c.overlap().getNumGeometries()).isEqualTo(1);
+    assertThat(c.overlapAreaM2()).isCloseTo(4.0, within(1e-9));
+    assertThat(c.overlap().getArea()).isCloseTo(4.0, within(1e-6));
+    Envelope e = c.overlap().getEnvelopeInternal();
+    assertThat(e.getMinX()).isCloseTo(X0 + 8, within(1e-6));
+    assertThat(e.getMaxX()).isCloseTo(X0 + 10, within(1e-6));
+    assertThat(e.getMinY()).isCloseTo(Y0 + 8, within(1e-6));
+    assertThat(e.getMaxY()).isCloseTo(Y0 + 10, within(1e-6));
   }
 
   @Test
