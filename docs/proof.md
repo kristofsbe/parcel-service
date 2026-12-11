@@ -17,7 +17,7 @@ Every release carries a proof pack: [proof-pack-v0.1.0.zip](https://github.com/k
 | Property tests (core) | 20,000 cases per property (4 seeds x 5,000) on every build, 400,000 per property (4 seeds x 100,000) plus an extra seed in the release run | ADR-004, ADR-016; *per release* |
 | Proj4J 1.5.0 EPSG:3812 round trip | 9/9 fixture cases exact, 40,000 random grid points | `GridProjectionTest`, ADR-010 |
 | Contract test | 33 (operation, status) pairs checked against `contracts/openapi.yaml` v0.3.1 | `ApiContractIT`, ADR-011 |
-| Mutation testing (PIT, core geometry) | 992 mutants, 770 killed (77.62 %), floor 74 %, critical 21/21 killed | ADR-013, ADR-017; *per release* |
+| Mutation testing (PIT, core geometry) | 1013 mutants, 786 killed (77.59 %), floor 74 %, critical 21/21 killed | ADR-013, ADR-017, ADR-018; *per release* |
 | Proof scenarios (seed 1) | api-flow 30, differential 21, race 14, smoke 6 assertions | ADR-015; *per release* |
 
 ## What each part proves

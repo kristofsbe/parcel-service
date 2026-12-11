@@ -12,7 +12,7 @@ Key numbers (method and sources in [docs/proof.md](docs/proof.md)):
 - Lock replaced by a no-op: 7 of 8 race cases fail. Trigger only, no lock: both overlapping writers committed in 14 of 20 races.
 - T-junctions reported as overlap: 432 of 999 on metre doubles, 0 of 999 on the integer-millimetre copy `geom_mm`.
 - Client, server and database agree on the shared fixtures 0.2.0: 124 cases, 105 compared in core (19 divide and round-trip cases skipped); validate 30/31 (+1 allowlisted), cut 39/39, split-plan 20/20, neighbour-cut 15/15 against PostGIS 3.6.4 / GEOS 3.14.1.
-- Mutation testing on core geometry: 992 mutants, 77.62 % killed (floor 74 %), 21 of 21 critical mutants killed.
+- Mutation testing on core geometry: 1013 mutants, 77.59 % killed (floor 74 %), 21 of 21 critical mutants killed.
 
 ## Proof
 
@@ -109,7 +109,7 @@ What I'd add in production: authentication and per-dataset authorisation, a lock
 
 ## 7. Mutation testing and corrections ledger
 
-PIT 1.30.2 on core geometry (`STRONGER` mutators): 992 mutants, 770 killed (77.62 %), floor 74 % in [`mutation-thresholds.json`](build/mutation/mutation-thresholds.json). 21 named critical mutants (grid snapping, two pieces per cut, self-intersection, the touches exclusion, minimum area, full plan lines) must each be generated and killed; all 21 are. Runs per release, not on PRs. Details: ADR-013 and ADR-017.
+PIT 1.30.2 on core geometry (`STRONGER` mutators): 1013 mutants, 786 killed (77.59 %), floor 74 % in [`mutation-thresholds.json`](build/mutation/mutation-thresholds.json). 21 named critical mutants (grid snapping, two pieces per cut, self-intersection, the touches exclusion, minimum area, full plan lines) must each be generated and killed; all 21 are. Runs per release, not on PRs. Details: ADR-013, ADR-017 and ADR-018.
 
 Corrections ledger: each rule in [`lint/rules/`](lint/rules) records one mistake an agent made, with a must-flag test. `lint/check.sh` runs them in `mise run verify`.
 

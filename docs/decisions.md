@@ -384,3 +384,35 @@ Implementation (2026-12-11). Core keeps exact arithmetic: a cut line is a list o
 - Property test `PolylinePropertyTest` (seeded generator, 20,000 cases per property plus the extra seed): random polylines of 2 to 8 positions across random valid parents (bends inside, anywhere in the envelope, at vertices, on edges; sometimes closed, folded or repeated). Each refusal must match what JTS sees (`isSimple`/`isClosed`, an end in the interior, a shared stretch with the boundary, one face, three or more faces with or without a segment inside twice); accepted cuts have two pieces, two oracle faces and piece areas within the snap bound of the faces. Plans of one to three polylines: accepted plans have as many pieces as the oracle has faces, areas within the bound and an exact sum. About 33 % of single polylines and 16 % of plans are accepted; every refusal code is exercised.
 - Mutation: two more critical mutants, the self-intersection check in `Cutter.check` and the non-adjacent segment test in `Cutter.simple`; `build/mutation/check.sh` found every earlier anchor unchanged. Result: 992 mutants, 770 detected (77.62 %), 193 survived, 29 without coverage; critical 21/21 killed; floor stays 74 %. PIT took 28 min (37 min for the task) with 4 threads, up from 17 min: the polyline property tests run for every mutant they cover.
 - Proof scenarios: `differential` also counts the polyline cases of `fixtures/extra` with jq (21 checks); `api-flow` now cuts parcel A with a stepped polyline (two bend points inside A) and a straight line, still four pieces with exact areas (30 checks).
+
+## ADR-018 · Shared fixtures 0.2.0 (2026-12-11)
+
+parcel-editor release v0.3.1 publishes parcel-fixtures 0.2.0 (polyline cut lines). Vendored under `fixtures/parcel-editor/v0.2.0/`, replacing `v0.1.2/` as the 0.1.2 bump replaced 0.1.1. Pins in `lint/fixtures-pin.sha256`: tarball `2b997a36a373becb645c9213f65df959666a995960decce6c33757f966d6dfbb`, `results.json` `96915526e96088c118c31c6a6cce1233f8749abeda917a73b070c40be58bad87` (parcel-geom 0.3.1, 124 cases), `SHA256SUMS` `47eb4f5eafe3c5e5a0f90f775e2c2b22fa5a9aef402558379c6b83d6faa01cf2`.
+
+Two cases disagreed with core; both are consistent with `grid.json`, so core changed (ADR-017 choices made before the release):
+
+- `cut.json` `repeated-point-dropped`: core refused `cut-degenerate-line`. `grid.json` `cutLine.repeatedPoints`: consecutive repeats are dropped before the checks (the point count is taken before). `cut-degenerate-line` now means all points are equal. `Cutter.check` drops the repeats.
+- `split-plan.json` `polylines-sharing-a-stretch`: core refused `plan-duplicate-line`. `grid.json` `cutLine.splitPlan`: lines may cross, touch and share stretches; `plan-duplicate-line` is the same chord only (same inside part, ignoring direction and straight-through bend points). `Cutter.sameChord` compares the chord vertices; `Cutter.build` puts the ends of a shared collinear stretch on both cut paths, so the stretch is one edge.
+
+The other ADR-017 choices agree with the fixtures: a closed line is `cut-self-intersects` (`closed-line-refused`); `cut-along-edge` holds for any segment (`grid.json` names no exception for trimmed ends); 65 positions is `cut-point-count` (`sixty-five-points-refused`). The 10,000-position cap of the request reader (400) is a request size limit outside the fixtures. No errata, no new allowlist entries.
+
+Results:
+
+| Kind | Core (`FixtureCorpusTest`) | Differential vs PostGIS (`DifferentialIT`) |
+|---|---|---|
+| validate | 31 / 31 | 30 agree, 1 allowlisted (`exact-long-edge-touch`, unchanged) |
+| cut (14 new polyline cases) | 39 / 39 | 39 / 39 |
+| split-plan (4 new polyline cases) | 20 / 20 | 20 / 20 |
+| neighbour-cut (1 new) | 15 / 15 | 15 / 15 |
+| divide, roundtrip | 10 and 9 skipped (as before) | 10 and 9 skipped |
+| `fixtures/extra` polyline cases | 14 cut, 5 split-plan | 19 / 19 |
+
+PostGIS witnesses changed with the meanings: `cut-degenerate-line` is `ST_Length(l) = 0`; `plan-duplicate-line` is `ST_Equals` of the two clipped chords. Differential observed: 49 splits compared with `ST_Split` and the JTS polygonize oracle, at most 0.47 of the `ST_Split` bound; 183 disjoint pairs. `mise run proof differential`: 21 / 21 checks.
+
+Extra cases: `polyline-repeated-position` now splits (was `cut-degenerate-line`); new `polyline-all-positions-equal` (`cut-degenerate-line`); `polylines-share-a-stretch` now splits into four pieces (was `plan-duplicate-line`); new `polyline-duplicate-reversed` (reversed line with a straight-through point: `plan-duplicate-line`) and `polylines-share-a-stretch-past-a-point` (a shared stretch with a straight-through point of one line inside it).
+
+Property test `PolylinePropertyTest`: the generator also makes lines whose positions are all equal; JTS sees each line with repeats removed. Accepted plans may have fewer pieces than the unsnapped oracle has faces when two exact points snap to one grid point and close the face between them; such a face must be no larger than the snap bound. The snap bound counts each line's entry and exit, which snap but are not listed as inserted when they land on a parent vertex.
+
+Contract: v0.4.1 `CutLine` still lists "consecutive equal positions" under `cut-degenerate-line`. As ADR-017 says, `grid.json` wins; a text-only contract patch follows separately.
+
+Mutation: `Cutter.check` and `Cutter.sameChord` changed; every anchor in `build/mutation/mutation-thresholds.json` still matches. PIT: 1013 mutants, 786 detected (77.59 %), 198 survived, 29 without coverage; critical 21/21 killed; floor stays 74 %. PIT took 27.5 min.
