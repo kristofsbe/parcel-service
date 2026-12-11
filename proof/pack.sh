@@ -252,7 +252,7 @@ verdict=PASS
   cat "$body"
   echo "## Reproduce"
   echo
-  echo "\`mise run verify\`, \`mise run proof --seed <seed>\`, \`mise run property:long\`, \`mise run mutation\`, then \`mise run proof:pack <tag>\`. See docs/proof.md."
+  echo "\`mise run proof --seed <seed>\`, \`mise run property:long\`, \`mise run verify\`, \`mise run mutation\`, then \`mise run proof:pack <tag>\`. See docs/proof.md."
 } >"$dest/index.md"
 
 if [[ $verdict != PASS && $allow_missing != true ]]; then
