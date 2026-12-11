@@ -194,7 +194,7 @@ class ParcelController {
         List<UUID> childIds =
             applied.pieces().stream()
                 .map(StoredParcel::id)
-                .sorted(Comparator.naturalOrder())
+                .sorted(Comparator.comparing(UUID::toString))
                 .toList();
         Dtos.SplitResult result =
             new Dtos.SplitResult(

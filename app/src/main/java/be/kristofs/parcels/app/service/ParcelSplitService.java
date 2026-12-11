@@ -183,7 +183,7 @@ public class ParcelSplitService {
     }
     if (!conflicts.isEmpty()) {
       List<OverlapConflict> sorted = new ArrayList<>(conflicts.values());
-      sorted.sort(Comparator.comparing(OverlapConflict::parcelId));
+      sorted.sort(Comparator.comparing(c -> c.parcelId().toString()));
       throw new RolledBack(new WriteOutcome.Overlap(sorted));
     }
     List<ActiveSet.Problem> problems = ActiveSet.check(finalSet, rules);
@@ -191,7 +191,7 @@ public class ParcelSplitService {
       throw new RolledBack(snapInvalid("the resulting parcels are not a valid set: " + problems));
     }
 
-    updated.sort(Comparator.comparing(StoredParcel::id));
+    updated.sort(Comparator.comparing(p -> p.id().toString()));
     return new WriteOutcome.SplitApplied(retired, pieces, updated);
   }
 
