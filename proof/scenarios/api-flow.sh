@@ -179,11 +179,14 @@ scenario() {
 
 # --- seeded generator (own LCG, so the layout does not depend on bash's RANDOM) ---
 
-# rand <var> <base> <span>: sets <var> to base + a value in [0, span). Never call it in a subshell:
-# RNG_STATE must advance in the scenario's shell.
+# rand <var> <base> <span>: sets <var> to base + a value in [0, span), from the top 23 bits of two
+# LCG steps (46 bits). Never call it in a subshell: RNG_STATE must advance in the scenario's shell.
 rand() {
+  local hi
   RNG_STATE=$(((RNG_STATE * 1103515245 + 12345) % 2147483648))
-  printf -v "$1" '%d' $(($2 + (RNG_STATE >> 8) % $3))
+  hi=$((RNG_STATE >> 8))
+  RNG_STATE=$(((RNG_STATE * 1103515245 + 12345) % 2147483648))
+  printf -v "$1" '%d' $(($2 + ((hi << 23) | (RNG_STATE >> 8)) % $3))
 }
 
 # --- geometry text in EPSG:3812 metres, from integer millimetres ---
