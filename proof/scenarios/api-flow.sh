@@ -44,7 +44,7 @@ scenario() {
   # B starts at A's centre (rounded down) and overlaps A's north-east quarter.
   # Cut 1 is vertical at x0+cx through the whole of A; cut 2 is horizontal at y0+cy from west of A
   # to a point on the shared edge, so C must get the vertex (x0+w, y0+cy).
-  RNG_STATE=$((SEED % 2147483648))
+  RNG_STATE=$(((SEED % 2147483648 + 2147483648) % 2147483648))
   rand x0 550000000 200000000
   rand y0 550000000 150000000
   rand w 40000 60000
