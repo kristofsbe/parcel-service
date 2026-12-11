@@ -18,6 +18,9 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 @Component
 public class DatasetLock {
 
+  /** PostgreSQL's name for READ COMMITTED in {@code transaction_isolation}. */
+  static final String REQUIRED_ISOLATION = "read committed";
+
   private final JdbcTemplate jdbc;
   private final DataSource dataSource;
 
@@ -39,6 +42,11 @@ public class DatasetLock {
   /**
    * Blocks until the current transaction holds the dataset's lock. Must be the first statement of
    * every write transaction. Requires an active transaction: the lock is released when it ends.
+   *
+   * <p>Refuses (throws, so the transaction rolls back) unless the transaction runs at READ
+   * COMMITTED: under REPEATABLE READ or SERIALIZABLE the snapshot dates from this statement, before
+   * the wait, so the overlap query after it would not see the previous writer's rows (ADR-005). The
+   * isolation level is read in the same statement, so the lock stays the first statement.
    */
   @Transactional(propagation = Propagation.MANDATORY)
   public LockedDataset lock(UUID datasetId) {
@@ -47,7 +55,16 @@ public class DatasetLock {
       throw new IllegalStateException(
           "the transaction exposes no JDBC connection; the lock would not cover the writes");
     }
-    jdbc.query("SELECT pg_advisory_xact_lock(?)", rs -> {}, keyOf(datasetId));
+    String isolation =
+        jdbc.queryForObject(
+            "SELECT pg_advisory_xact_lock(?)::text AS locked,"
+                + " current_setting('transaction_isolation') AS isolation",
+            (rs, row) -> rs.getString("isolation"),
+            keyOf(datasetId));
+    if (!REQUIRED_ISOLATION.equals(isolation)) {
+      throw new IllegalStateException(
+          "dataset writes need isolation '" + REQUIRED_ISOLATION + "', not '" + isolation + "'");
+    }
     return new LockedDataset(datasetId, dataSource, holder);
   }
 

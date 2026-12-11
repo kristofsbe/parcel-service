@@ -85,6 +85,26 @@ public final class SplitPlanner {
    */
   public static SplitOutcome splitInSet(
       List<SetMember> members, String targetId, List<LineString> lines, GeometryRules rules) {
+    return inSet(members, targetId, lines, rules, lines.size() == 1 ? Mode.CUT : Mode.PLAN);
+  }
+
+  /**
+   * Like {@link #splitInSet}, but always with the split plan rules, also for a single line: a line
+   * that is not a valid cut of the target alone gives {@code plan-line-invalid} with {@code
+   * lineIndex} and {@code lineReason}, never a bare cut code ({@code grid.json} {@code
+   * checkOrder.set} for a plan). The API's split endpoint always takes a plan, so it calls this.
+   */
+  public static SplitOutcome planInSet(
+      List<SetMember> members, String targetId, List<LineString> lines, GeometryRules rules) {
+    return inSet(members, targetId, lines, rules, Mode.PLAN);
+  }
+
+  private static SplitOutcome inSet(
+      List<SetMember> members,
+      String targetId,
+      List<LineString> lines,
+      GeometryRules rules,
+      Mode mode) {
     Set<String> ids = new HashSet<>();
     for (SetMember m : members) {
       if (!ids.add(m.id())) {
@@ -139,13 +159,7 @@ public final class SplitPlanner {
         neighbours.add(rings.get(i));
       }
     }
-    return run(
-        valid.polygon().ring(),
-        lines,
-        neighbourIds,
-        neighbours,
-        rules,
-        lines.size() == 1 ? Mode.CUT : Mode.PLAN);
+    return run(valid.polygon().ring(), lines, neighbourIds, neighbours, rules, mode);
   }
 
   private static SplitOutcome run(

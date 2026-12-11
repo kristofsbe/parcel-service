@@ -13,6 +13,8 @@ import java.util.UUID;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
@@ -20,6 +22,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -86,6 +89,27 @@ class DatasetLockIT {
 
     assertThat(advisoryLocks(true)).isZero();
     assertThat(tryLockFromOtherConnection()).isTrue();
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      ints = {
+        TransactionDefinition.ISOLATION_REPEATABLE_READ,
+        TransactionDefinition.ISOLATION_SERIALIZABLE
+      })
+  void lockRefusesAnythingButReadCommitted(int isolation) {
+    TransactionTemplate strict = new TransactionTemplate(transactionManager);
+    strict.setIsolationLevel(isolation);
+
+    assertThatThrownBy(() -> strict.executeWithoutResult(status -> lock.lock(datasetId)))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("need isolation 'read committed'");
+    assertThat(advisoryLocks(true)).isZero();
+
+    TransactionTemplate readCommitted = new TransactionTemplate(transactionManager);
+    readCommitted.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+    LockedDataset token = readCommitted.execute(status -> lock.lock(datasetId));
+    assertThat(token).hasToString("LockedDataset[" + datasetId + "]");
   }
 
   @Test
