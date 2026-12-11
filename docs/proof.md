@@ -36,9 +36,9 @@ Every release carries a proof pack: [proof-pack-v0.1.0.zip](https://github.com/k
 Requires Docker and [mise](https://mise.jdx.dev); run `mise install` once.
 
 ```sh
-mise run verify               # static gates, unit, property, and integration tests
 mise run proof                # all proof scenarios; --seed N pins the api-flow layout
 mise run property:long        # core property tests at 100,000 cases per seed
+mise run verify               # static gates, unit, property, and integration tests
 mise run mutation             # PIT on core geometry plus the critical-mutant gate (~35 min)
 mise run proof:pack v0.1.0    # builds proof/out/pack/proof-pack-v0.1.0.zip from the outputs above
 ```
