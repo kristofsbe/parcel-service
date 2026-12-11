@@ -22,9 +22,10 @@ import org.locationtech.jts.geom.Polygon;
  *       cut-along-edge}, {@code cut-misses-parcel}, {@code cut-more-than-two-pieces}, {@code
  *       cut-snap-invalid}, {@code piece-below-minimum-area}.
  *   <li>{@link #plan}: several lines that may cross. {@code plan-empty}, {@code plan-line-invalid}
- *       (first line that is not a valid cut on its own, with its cut code as {@code lineReason}),
- *       {@code plan-duplicate-line} (later line of a pair along the same chord), {@code
- *       cut-snap-invalid}, {@code piece-below-minimum-area}.
+ *       (first line that is not a valid single cut of the target alone, snapping and minimum area
+ *       included, with its cut code as {@code lineReason}), {@code plan-duplicate-line} (later line
+ *       of a pair along the same chord), {@code cut-snap-invalid}, {@code
+ *       piece-below-minimum-area}.
  *   <li>{@link #splitInSet}: the parcel to split among the other parcels of its dataset: {@code
  *       duplicate-parcel-id}, {@code unknown-parcel}, {@code set-overlap}, then the cut order for
  *       one line, the plan order otherwise. Neighbours sharing a cut edge get the same snapped
@@ -166,16 +167,20 @@ public final class SplitPlanner {
         return reject(SplitReason.of(SplitReason.PLAN_EMPTY, "the split plan has no lines"));
       }
       for (int i = 0; i < lines.size(); i++) {
-        Cutter.LineCheck check = checkLine(ring, lines.get(i));
-        if (check instanceof Cutter.LineRefused refused) {
+        // Each line on its own must be a full single cut of the target alone (no neighbours),
+        // snapping and minimum area included (grid.json checkOrder: plan-line-invalid).
+        SplitOutcome alone =
+            run(ring, List.of(lines.get(i)), List.of(), List.of(), rules, Mode.CUT);
+        if (alone instanceof SplitOutcome.Rejected rejected) {
+          SplitReason first = rejected.reasons().get(0);
           return reject(
               new SplitReason(
                   SplitReason.PLAN_LINE_INVALID,
-                  "line " + i + " is not a valid cut: " + refused.refusal().message(),
+                  "line " + i + " is not a valid cut: " + first.message(),
                   i,
-                  refused.refusal().code()));
+                  first.code()));
         }
-        chords.add(((Cutter.LineOk) check).chord());
+        chords.add(((Cutter.LineOk) checkLine(ring, lines.get(i))).chord());
       }
       for (int j = 1; j < chords.size(); j++) {
         for (int i = 0; i < j; i++) {

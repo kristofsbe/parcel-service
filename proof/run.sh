@@ -245,14 +245,16 @@ judge() {
     echo "no summary.json written"
     return
   }
-  verdict=$(jq -r --arg runId "$RUN_ID" --arg name "$1" --argjson seed "$seed" --arg since "$RUN_STARTED" '
+  # Freshness comes from the unique run id and from deleting all output for this sha and seed
+  # before the run, not from wall-clock order: a CI VM clock can step backwards mid-run.
+  verdict=$(jq -r --arg runId "$RUN_ID" --arg name "$1" --argjson seed "$seed" '
     [.assertions[]? | select(.pass != true) | .name] as $failed
     | ([.assertions[]? | select(.source == "scenario")] | length) as $own
     | if .completed != true then "summary is not completed"
       elif .runId != $runId then "stale summary from another run (\(.runId))"
       elif .scenario != $name or .seed != $seed then "summary is for \(.scenario) seed \(.seed)"
-      elif (.startedAt | type) != "string" or .startedAt < $since or .finishedAt < .startedAt
-        then "summary timestamps are not from this run"
+      elif (.startedAt | type) != "string" or (.finishedAt | type) != "string"
+        then "summary has no timestamps"
       elif ($failed | length) > 0 then "failing assertion: \($failed | join(", "))"
       elif .scenarioExit != 0 then "scenario process exited \(.scenarioExit)"
       elif .scenarioCompleted != true then "scenario did not run to completion (early exit?)"
