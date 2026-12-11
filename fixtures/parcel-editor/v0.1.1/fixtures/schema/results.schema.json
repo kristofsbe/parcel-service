@@ -1,0 +1,431 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "parcel-geom results over the fixture corpus",
+  "description": "Written by packages/parcel-geom/scripts/gen-results.ts. One entry per fixture case, in fixture order. Rings are canonical (counter-clockwise, closed, starting at the smallest x then y). Pieces are sorted by ring; inserted points by x, then y. Doubled areas are exact integers as decimal strings.",
+  "type": "object",
+  "required": ["generator", "fixturesVersion", "fixturesSha256", "results"],
+  "additionalProperties": false,
+  "properties": {
+    "generator": {
+      "type": "object",
+      "required": ["package", "version", "gitSha"],
+      "additionalProperties": false,
+      "properties": {
+        "package": {
+          "const": "@kristofsbe/parcel-geom"
+        },
+        "version": {
+          "type": "string"
+        },
+        "gitSha": {
+          "type": "string",
+          "pattern": "^([0-9a-f]{40}|unknown)$"
+        }
+      }
+    },
+    "fixturesVersion": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+    },
+    "fixturesSha256": {
+      "type": "object",
+      "required": [
+        "grid.json",
+        "validate.json",
+        "cut.json",
+        "split-plan.json",
+        "divide.json",
+        "neighbour-cut.json",
+        "roundtrip.json"
+      ],
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$"
+      }
+    },
+    "results": {
+      "type": "object",
+      "required": ["validate", "cut", "split-plan", "divide", "neighbour-cut", "roundtrip"],
+      "additionalProperties": false,
+      "properties": {
+        "validate": {
+          "type": "array",
+          "items": {
+            "oneOf": [
+              {
+                "$ref": "#/$defs/validateOk"
+              },
+              {
+                "$ref": "#/$defs/failure"
+              }
+            ]
+          }
+        },
+        "cut": {
+          "type": "array",
+          "items": {
+            "oneOf": [
+              {
+                "$ref": "#/$defs/piecesOk"
+              },
+              {
+                "$ref": "#/$defs/failure"
+              }
+            ]
+          }
+        },
+        "split-plan": {
+          "type": "array",
+          "items": {
+            "oneOf": [
+              {
+                "$ref": "#/$defs/piecesOk"
+              },
+              {
+                "$ref": "#/$defs/failure"
+              }
+            ]
+          }
+        },
+        "divide": {
+          "type": "array",
+          "items": {
+            "oneOf": [
+              {
+                "$ref": "#/$defs/divideOk"
+              },
+              {
+                "$ref": "#/$defs/failure"
+              }
+            ]
+          }
+        },
+        "neighbour-cut": {
+          "type": "array",
+          "items": {
+            "oneOf": [
+              {
+                "$ref": "#/$defs/neighbourOk"
+              },
+              {
+                "$ref": "#/$defs/failure"
+              }
+            ]
+          }
+        },
+        "roundtrip": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/roundtripOk"
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+    },
+    "point": {
+      "type": "array",
+      "prefixItems": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "integer"
+        }
+      ],
+      "items": false,
+      "minItems": 2
+    },
+    "ring": {
+      "type": "array",
+      "minItems": 4,
+      "items": {
+        "$ref": "#/$defs/point"
+      }
+    },
+    "intString": {
+      "type": "string",
+      "pattern": "^-?[0-9]+$"
+    },
+    "polygon": {
+      "type": "object",
+      "required": ["ring", "areaMm2", "area2Mm2"],
+      "additionalProperties": false,
+      "properties": {
+        "ring": {
+          "$ref": "#/$defs/ring"
+        },
+        "areaMm2": {
+          "type": "number"
+        },
+        "area2Mm2": {
+          "$ref": "#/$defs/intString"
+        }
+      }
+    },
+    "failure": {
+      "type": "object",
+      "required": ["id", "ok", "reason"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "ok": {
+          "const": false
+        },
+        "reason": {
+          "$ref": "#/$defs/reasonCode"
+        },
+        "lineIndex": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "lineReason": {
+          "$ref": "#/$defs/reasonCode"
+        }
+      }
+    },
+    "validateOk": {
+      "type": "object",
+      "required": ["id", "ok", "ring", "areaMm2", "area2Mm2"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "ok": {
+          "const": true
+        },
+        "ring": {
+          "$ref": "#/$defs/ring"
+        },
+        "areaMm2": {
+          "type": "number"
+        },
+        "area2Mm2": {
+          "$ref": "#/$defs/intString"
+        }
+      }
+    },
+    "piecesOk": {
+      "type": "object",
+      "required": ["id", "ok", "pieces", "parent", "inserted"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "ok": {
+          "const": true
+        },
+        "pieces": {
+          "type": "array",
+          "minItems": 2,
+          "items": {
+            "$ref": "#/$defs/polygon"
+          }
+        },
+        "parent": {
+          "$ref": "#/$defs/polygon"
+        },
+        "inserted": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/point"
+          }
+        }
+      }
+    },
+    "divideOk": {
+      "type": "object",
+      "required": [
+        "id",
+        "ok",
+        "pieces",
+        "parent",
+        "inserted",
+        "lines",
+        "targetsMm2",
+        "toleranceMm2"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "ok": {
+          "const": true
+        },
+        "pieces": {
+          "type": "array",
+          "minItems": 2,
+          "items": {
+            "$ref": "#/$defs/polygon"
+          },
+          "description": "In sweep order: the split-off piece or first part first."
+        },
+        "parent": {
+          "$ref": "#/$defs/polygon"
+        },
+        "inserted": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/point"
+          }
+        },
+        "lines": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "prefixItems": [
+              {
+                "$ref": "#/$defs/point"
+              },
+              {
+                "$ref": "#/$defs/point"
+              }
+            ],
+            "items": false,
+            "minItems": 2
+          },
+          "description": "Reference output: the cut lines parcel-geom chose (closest offset)."
+        },
+        "targetsMm2": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "toleranceMm2": {
+          "type": "number"
+        }
+      },
+      "description": "pieces, lines and inserted are reference output: another implementation may cut at a different offset within toleranceMm2 (grid.json divideTolerance.referenceOnly). The piece count, sweep order, validity and tolerance are normative."
+    },
+    "neighbourOk": {
+      "type": "object",
+      "required": ["id", "ok", "pieces", "parent", "inserted", "neighbours"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "ok": {
+          "const": true
+        },
+        "pieces": {
+          "type": "array",
+          "minItems": 2,
+          "items": {
+            "$ref": "#/$defs/polygon"
+          }
+        },
+        "parent": {
+          "$ref": "#/$defs/polygon"
+        },
+        "inserted": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/point"
+          }
+        },
+        "neighbours": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "ring", "areaMm2", "area2Mm2", "changed"],
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "ring": {
+                "$ref": "#/$defs/ring"
+              },
+              "areaMm2": {
+                "type": "number"
+              },
+              "area2Mm2": {
+                "$ref": "#/$defs/intString"
+              },
+              "changed": {
+                "type": "boolean"
+              }
+            }
+          }
+        }
+      }
+    },
+    "roundtripOk": {
+      "type": "object",
+      "required": ["id", "ok", "grid", "lonLat", "gridAgain"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "ok": {
+          "type": "boolean",
+          "description": "True when gridAgain equals grid."
+        },
+        "grid": {
+          "$ref": "#/$defs/point"
+        },
+        "lonLat": {
+          "type": "array",
+          "prefixItems": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "items": false,
+          "minItems": 2
+        },
+        "gridAgain": {
+          "$ref": "#/$defs/point"
+        }
+      },
+      "description": "lonLat is parcel-geom's output with proj4 2.23.0; other engines compare it with grid.json wgs84.crossEngine."
+    },
+    "reasonCode": {
+      "description": "Every reason code; see grid.json reasonCodes for meanings.",
+      "enum": [
+        "non-integer-coordinate",
+        "out-of-extent",
+        "too-few-vertices",
+        "duplicate-vertex",
+        "zero-area",
+        "self-intersection",
+        "cut-degenerate-line",
+        "cut-endpoint-inside",
+        "cut-along-edge",
+        "cut-misses-parcel",
+        "cut-more-than-two-pieces",
+        "cut-snap-invalid",
+        "piece-below-minimum-area",
+        "plan-empty",
+        "plan-line-invalid",
+        "plan-duplicate-line",
+        "unknown-parcel",
+        "duplicate-parcel-id",
+        "set-overlap",
+        "divide-invalid-target",
+        "divide-invalid-angle",
+        "divide-angle-not-possible",
+        "divide-tolerance-not-met",
+        "geojson-invalid",
+        "grid-json-invalid",
+        "not-closed",
+        "holes-not-supported"
+      ]
+    }
+  }
+}

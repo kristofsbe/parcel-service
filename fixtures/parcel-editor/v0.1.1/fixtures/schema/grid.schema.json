@@ -1,0 +1,653 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "parcel-editor grid and geometry rules",
+  "description": "Shape of fixtures/grid.json. Text fields state rules for other implementations; numeric fields are checked against parcel-geom by its tests.",
+  "type": "object",
+  "required": [
+    "version",
+    "crs",
+    "unit",
+    "metres",
+    "proj4",
+    "proj4WithoutTypeCrs",
+    "proj4Note",
+    "inputShape",
+    "extentMm",
+    "ring",
+    "validity",
+    "area",
+    "splitConservation",
+    "snapping",
+    "sharedEdgeRule",
+    "minAreaMm2Default",
+    "divideTolerance",
+    "wgs84",
+    "reasonCodes"
+  ],
+  "properties": {
+    "version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+    },
+    "crs": {
+      "const": "EPSG:3812"
+    },
+    "unit": {
+      "const": "mm"
+    },
+    "metres": {
+      "type": "object",
+      "required": ["note", "mmToMetres", "metresToMm", "decimals"],
+      "properties": {
+        "note": {
+          "type": "string"
+        },
+        "mmToMetres": {
+          "type": "string"
+        },
+        "metresToMm": {
+          "type": "string"
+        },
+        "decimals": {
+          "const": 3
+        }
+      }
+    },
+    "proj4": {
+      "type": "string"
+    },
+    "proj4WithoutTypeCrs": {
+      "type": "string",
+      "description": "proj4 without the +type=crs marker, for engines that reject it."
+    },
+    "proj4Note": {
+      "type": "string"
+    },
+    "extentMm": {
+      "type": "object",
+      "required": ["minX", "minY", "maxX", "maxY", "inclusive"],
+      "properties": {
+        "minX": {
+          "type": "integer"
+        },
+        "minY": {
+          "type": "integer"
+        },
+        "maxX": {
+          "type": "integer"
+        },
+        "maxY": {
+          "type": "integer"
+        },
+        "inclusive": {
+          "const": true
+        }
+      }
+    },
+    "inputShape": {
+      "type": "object",
+      "required": ["rule", "points", "lines", "divideTarget", "options", "sets"],
+      "properties": {
+        "rule": {
+          "type": "string"
+        },
+        "points": {
+          "type": "string"
+        },
+        "lines": {
+          "type": "string"
+        },
+        "divideTarget": {
+          "type": "string"
+        },
+        "options": {
+          "type": "string"
+        },
+        "sets": {
+          "type": "string"
+        }
+      }
+    },
+    "splitConservation": {
+      "type": "object",
+      "required": ["vsParentWithInserted", "vsOriginalParent"],
+      "properties": {
+        "vsParentWithInserted": {
+          "type": "object",
+          "required": ["toleranceMm2", "rule"],
+          "properties": {
+            "toleranceMm2": {
+              "const": 0
+            },
+            "rule": {
+              "type": "string"
+            }
+          }
+        },
+        "vsOriginalParent": {
+          "type": "object",
+          "required": [
+            "rule",
+            "perEdgeOneVertexDoubledMm2",
+            "perEdgeKVerticesDoubledMm2",
+            "exactCheckOneVertex"
+          ],
+          "properties": {
+            "rule": {
+              "type": "string"
+            },
+            "perEdgeOneVertexDoubledMm2": {
+              "type": "string"
+            },
+            "perEdgeKVerticesDoubledMm2": {
+              "type": "string"
+            },
+            "exactCheckOneVertex": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "snapping": {
+      "type": "object",
+      "required": ["rule", "formula", "ties", "jts", "appliesTo"],
+      "properties": {
+        "rule": {
+          "const": "round-half-up"
+        },
+        "formula": {
+          "type": "string"
+        },
+        "ties": {
+          "type": "string"
+        },
+        "jts": {
+          "type": "string"
+        },
+        "appliesTo": {
+          "type": "string"
+        }
+      }
+    },
+    "sharedEdgeRule": {
+      "type": "object",
+      "required": ["rule", "chordEndAtTargetVertex", "partlySharedEdges", "which", "validation"],
+      "properties": {
+        "rule": {
+          "type": "string"
+        },
+        "chordEndAtTargetVertex": {
+          "type": "string"
+        },
+        "partlySharedEdges": {
+          "type": "string"
+        },
+        "which": {
+          "type": "string"
+        },
+        "validation": {
+          "type": "string"
+        }
+      }
+    },
+    "minAreaMm2Default": {
+      "type": "integer"
+    },
+    "divideTolerance": {
+      "type": "object",
+      "required": ["floorMm2", "perimeterFactorMm", "rule", "normative", "referenceOnly"],
+      "properties": {
+        "floorMm2": {
+          "type": "integer"
+        },
+        "perimeterFactorMm": {
+          "type": "number"
+        },
+        "rule": {
+          "type": "string"
+        },
+        "normative": {
+          "type": "string"
+        },
+        "referenceOnly": {
+          "type": "string"
+        }
+      }
+    },
+    "wgs84": {
+      "type": "object",
+      "required": [
+        "decimals",
+        "toGrid",
+        "fromGrid",
+        "roundTrip",
+        "roundTripFromWgs84",
+        "ties",
+        "crossEngine"
+      ],
+      "properties": {
+        "decimals": {
+          "type": "integer"
+        },
+        "toGrid": {
+          "type": "string"
+        },
+        "fromGrid": {
+          "type": "string"
+        },
+        "roundTrip": {
+          "type": "string"
+        },
+        "roundTripFromWgs84": {
+          "type": "string"
+        },
+        "ties": {
+          "type": "string"
+        },
+        "crossEngine": {
+          "type": "object",
+          "required": ["toleranceDeg", "rule", "why"],
+          "properties": {
+            "toleranceDeg": {
+              "type": "number",
+              "minimum": 0
+            },
+            "rule": {
+              "type": "string"
+            },
+            "why": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "reasonCodes": {
+      "type": "object",
+      "required": [
+        "non-integer-coordinate",
+        "out-of-extent",
+        "too-few-vertices",
+        "duplicate-vertex",
+        "zero-area",
+        "self-intersection",
+        "cut-degenerate-line",
+        "cut-endpoint-inside",
+        "cut-along-edge",
+        "cut-misses-parcel",
+        "cut-more-than-two-pieces",
+        "cut-snap-invalid",
+        "piece-below-minimum-area",
+        "plan-empty",
+        "plan-line-invalid",
+        "plan-duplicate-line",
+        "unknown-parcel",
+        "duplicate-parcel-id",
+        "set-overlap",
+        "divide-invalid-target",
+        "divide-invalid-angle",
+        "divide-angle-not-possible",
+        "divide-tolerance-not-met",
+        "geojson-invalid",
+        "grid-json-invalid",
+        "not-closed",
+        "holes-not-supported"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "non-integer-coordinate": {
+          "type": "object",
+          "required": ["usedBy", "meaning"],
+          "properties": {
+            "usedBy": {
+              "type": "string"
+            },
+            "meaning": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "out-of-extent": {
+          "type": "object",
+          "required": ["usedBy", "meaning"],
+          "properties": {
+            "usedBy": {
+              "type": "string"
+            },
+            "meaning": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "too-few-vertices": {
+          "type": "object",
+          "required": ["usedBy", "meaning"],
+          "properties": {
+            "usedBy": {
+              "type": "string"
+            },
+            "meaning": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "duplicate-vertex": {
+          "type": "object",
+          "required": ["usedBy", "meaning"],
+          "properties": {
+            "usedBy": {
+              "type": "string"
+            },
+            "meaning": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "zero-area": {
+          "type": "object",
+          "required": ["usedBy", "meaning"],
+          "properties": {
+            "usedBy": {
+              "type": "string"
+            },
+            "meaning": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "self-intersection": {
+          "type": "object",
+          "required": ["usedBy", "meaning"],
+          "properties": {
+            "usedBy": {
+              "type": "string"
+            },
+            "meaning": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "cut-degenerate-line": {
+          "type": "object",
+          "required": ["usedBy", "meaning"],
+          "properties": {
+            "usedBy": {
+              "type": "string"
+            },
+            "meaning": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "cut-endpoint-inside": {
+          "type": "object",
+          "required": ["usedBy", "meaning"],
+          "properties": {
+            "usedBy": {
+              "type": "string"
+            },
+            "meaning": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "cut-along-edge": {
+          "type": "object",
+          "required": ["usedBy", "meaning"],
+          "properties": {
+            "usedBy": {
+              "type": "string"
+            },
+            "meaning": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "cut-misses-parcel": {
+          "type": "object",
+          "required": ["usedBy", "meaning"],
+          "properties": {
+            "usedBy": {
+              "type": "string"
+            },
+            "meaning": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "cut-more-than-two-pieces": {
+          "type": "object",
+          "required": ["usedBy", "meaning"],
+          "properties": {
+            "usedBy": {
+              "type": "string"
+            },
+            "meaning": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "cut-snap-invalid": {
+          "type": "object",
+          "required": ["usedBy", "meaning"],
+          "properties": {
+            "usedBy": {
+              "type": "string"
+            },
+            "meaning": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "piece-below-minimum-area": {
+          "type": "object",
+          "required": ["usedBy", "meaning"],
+          "properties": {
+            "usedBy": {
+              "type": "string"
+            },
+            "meaning": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "plan-empty": {
+          "type": "object",
+          "required": ["usedBy", "meaning"],
+          "properties": {
+            "usedBy": {
+              "type": "string"
+            },
+            "meaning": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "plan-line-invalid": {
+          "type": "object",
+          "required": ["usedBy", "meaning"],
+          "properties": {
+            "usedBy": {
+              "type": "string"
+            },
+            "meaning": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "plan-duplicate-line": {
+          "type": "object",
+          "required": ["usedBy", "meaning"],
+          "properties": {
+            "usedBy": {
+              "type": "string"
+            },
+            "meaning": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "unknown-parcel": {
+          "type": "object",
+          "required": ["usedBy", "meaning"],
+          "properties": {
+            "usedBy": {
+              "type": "string"
+            },
+            "meaning": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "duplicate-parcel-id": {
+          "type": "object",
+          "required": ["usedBy", "meaning"],
+          "properties": {
+            "usedBy": {
+              "type": "string"
+            },
+            "meaning": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "set-overlap": {
+          "type": "object",
+          "required": ["usedBy", "meaning"],
+          "properties": {
+            "usedBy": {
+              "type": "string"
+            },
+            "meaning": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "divide-invalid-target": {
+          "type": "object",
+          "required": ["usedBy", "meaning"],
+          "properties": {
+            "usedBy": {
+              "type": "string"
+            },
+            "meaning": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "divide-invalid-angle": {
+          "type": "object",
+          "required": ["usedBy", "meaning"],
+          "properties": {
+            "usedBy": {
+              "type": "string"
+            },
+            "meaning": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "divide-angle-not-possible": {
+          "type": "object",
+          "required": ["usedBy", "meaning"],
+          "properties": {
+            "usedBy": {
+              "type": "string"
+            },
+            "meaning": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "divide-tolerance-not-met": {
+          "type": "object",
+          "required": ["usedBy", "meaning"],
+          "properties": {
+            "usedBy": {
+              "type": "string"
+            },
+            "meaning": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "geojson-invalid": {
+          "type": "object",
+          "required": ["usedBy", "meaning"],
+          "properties": {
+            "usedBy": {
+              "type": "string"
+            },
+            "meaning": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "grid-json-invalid": {
+          "type": "object",
+          "required": ["usedBy", "meaning"],
+          "properties": {
+            "usedBy": {
+              "type": "string"
+            },
+            "meaning": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "not-closed": {
+          "type": "object",
+          "required": ["usedBy", "meaning"],
+          "properties": {
+            "usedBy": {
+              "type": "string"
+            },
+            "meaning": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "holes-not-supported": {
+          "type": "object",
+          "required": ["usedBy", "meaning"],
+          "properties": {
+            "usedBy": {
+              "type": "string"
+            },
+            "meaning": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        }
+      }
+    }
+  }
+}

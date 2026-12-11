@@ -1,0 +1,621 @@
+{
+  "$schema": "./schema/fixtures.schema.json",
+  "version": "0.1.1",
+  "category": "cut",
+  "cases": [
+    {
+      "id": "square-vertical-middle",
+      "description": "Vertical cut through the middle of a square.",
+      "input": {
+        "ring": [
+          [650000000, 670000000],
+          [650100000, 670000000],
+          [650100000, 670100000],
+          [650000000, 670100000],
+          [650000000, 670000000]
+        ],
+        "line": [
+          [650050000, 669990000],
+          [650050000, 670110000]
+        ]
+      },
+      "expected": {
+        "ok": true,
+        "pieceCount": 2,
+        "pieceAreas2Mm2": ["10000000000", "10000000000"],
+        "parentArea2Mm2": "20000000000",
+        "inserted": [
+          [650050000, 670000000],
+          [650050000, 670100000]
+        ]
+      }
+    },
+    {
+      "id": "square-diagonal-through-two-vertices",
+      "description": "Diagonal through two opposite corners; no vertex is inserted.",
+      "input": {
+        "ring": [
+          [650000000, 670000000],
+          [650100000, 670000000],
+          [650100000, 670100000],
+          [650000000, 670100000],
+          [650000000, 670000000]
+        ],
+        "line": [
+          [649990000, 669990000],
+          [650110000, 670110000]
+        ]
+      },
+      "expected": {
+        "ok": true,
+        "pieceCount": 2,
+        "pieceAreas2Mm2": ["10000000000", "10000000000"],
+        "parentArea2Mm2": "20000000000",
+        "inserted": []
+      }
+    },
+    {
+      "id": "square-through-one-vertex",
+      "description": "Line through the corner (0, 0) and the middle of the right edge.",
+      "input": {
+        "ring": [
+          [650000000, 670000000],
+          [650100000, 670000000],
+          [650100000, 670100000],
+          [650000000, 670100000],
+          [650000000, 670000000]
+        ],
+        "line": [
+          [649980000, 669990000],
+          [650120000, 670060000]
+        ]
+      },
+      "expected": {
+        "ok": true,
+        "pieceCount": 2,
+        "pieceAreas2Mm2": ["5000000000", "15000000000"],
+        "parentArea2Mm2": "20000000000",
+        "inserted": [[650100000, 670050000]]
+      }
+    },
+    {
+      "id": "square-endpoint-on-boundary",
+      "description": "First endpoint placed exactly on the bottom edge.",
+      "input": {
+        "ring": [
+          [650000000, 670000000],
+          [650100000, 670000000],
+          [650100000, 670100000],
+          [650000000, 670100000],
+          [650000000, 670000000]
+        ],
+        "line": [
+          [650030000, 670000000],
+          [650030000, 670120000]
+        ]
+      },
+      "expected": {
+        "ok": true,
+        "pieceCount": 2,
+        "pieceAreas2Mm2": ["6000000000", "14000000000"],
+        "parentArea2Mm2": "20000000000",
+        "inserted": [
+          [650030000, 670000000],
+          [650030000, 670100000]
+        ]
+      }
+    },
+    {
+      "id": "square-endpoint-inside",
+      "description": "First endpoint inside the parcel.",
+      "input": {
+        "ring": [
+          [650000000, 670000000],
+          [650100000, 670000000],
+          [650100000, 670100000],
+          [650000000, 670100000],
+          [650000000, 670000000]
+        ],
+        "line": [
+          [650050000, 670050000],
+          [650050000, 670150000]
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "reason": "cut-endpoint-inside"
+      }
+    },
+    {
+      "id": "square-misses",
+      "description": "Line entirely east of the parcel.",
+      "input": {
+        "ring": [
+          [650000000, 670000000],
+          [650100000, 670000000],
+          [650100000, 670100000],
+          [650000000, 670100000],
+          [650000000, 670000000]
+        ],
+        "line": [
+          [650150000, 669990000],
+          [650150000, 670110000]
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "reason": "cut-misses-parcel"
+      }
+    },
+    {
+      "id": "square-touches-corner-only",
+      "description": "Line touches the top-right corner from outside.",
+      "input": {
+        "ring": [
+          [650000000, 670000000],
+          [650100000, 670000000],
+          [650100000, 670100000],
+          [650000000, 670100000],
+          [650000000, 670000000]
+        ],
+        "line": [
+          [650090000, 670110000],
+          [650110000, 670090000]
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "reason": "cut-misses-parcel"
+      }
+    },
+    {
+      "id": "square-along-edge",
+      "description": "Line along the whole bottom edge.",
+      "input": {
+        "ring": [
+          [650000000, 670000000],
+          [650100000, 670000000],
+          [650100000, 670100000],
+          [650000000, 670100000],
+          [650000000, 670000000]
+        ],
+        "line": [
+          [649990000, 670000000],
+          [650110000, 670000000]
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "reason": "cut-along-edge"
+      }
+    },
+    {
+      "id": "square-along-part-of-edge",
+      "description": "Line along part of the bottom edge.",
+      "input": {
+        "ring": [
+          [650000000, 670000000],
+          [650100000, 670000000],
+          [650100000, 670100000],
+          [650000000, 670100000],
+          [650000000, 670000000]
+        ],
+        "line": [
+          [650050000, 670000000],
+          [650150000, 670000000]
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "reason": "cut-along-edge"
+      }
+    },
+    {
+      "id": "degenerate-line",
+      "description": "Both endpoints are the same point.",
+      "input": {
+        "ring": [
+          [650000000, 670000000],
+          [650100000, 670000000],
+          [650100000, 670100000],
+          [650000000, 670100000],
+          [650000000, 670000000]
+        ],
+        "line": [
+          [649990000, 669990000],
+          [649990000, 669990000]
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "reason": "cut-degenerate-line"
+      }
+    },
+    {
+      "id": "l-shape-four-crossings",
+      "description": "Diagonal through both arms of an L crosses the boundary four times (three pieces).",
+      "input": {
+        "ring": [
+          [650000000, 670000000],
+          [650100000, 670000000],
+          [650100000, 670040000],
+          [650040000, 670040000],
+          [650040000, 670100000],
+          [650000000, 670100000],
+          [650000000, 670000000]
+        ],
+        "line": [
+          [650020000, 670110000],
+          [650110000, 670020000]
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "reason": "cut-more-than-two-pieces"
+      }
+    },
+    {
+      "id": "l-shape-through-reflex-vertex",
+      "description": "Line through the reflex corner of an L: two separate interior stretches.",
+      "input": {
+        "ring": [
+          [650000000, 670000000],
+          [650100000, 670000000],
+          [650100000, 670040000],
+          [650040000, 670040000],
+          [650040000, 670100000],
+          [650000000, 670100000],
+          [650000000, 670000000]
+        ],
+        "line": [
+          [649990000, 670090000],
+          [650090000, 669990000]
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "reason": "cut-more-than-two-pieces"
+      }
+    },
+    {
+      "id": "l-shape-vertical",
+      "description": "Vertical cut through the long arm of an L.",
+      "input": {
+        "ring": [
+          [650000000, 670000000],
+          [650100000, 670000000],
+          [650100000, 670040000],
+          [650040000, 670040000],
+          [650040000, 670100000],
+          [650000000, 670100000],
+          [650000000, 670000000]
+        ],
+        "line": [
+          [650020000, 669990000],
+          [650020000, 670110000]
+        ]
+      },
+      "expected": {
+        "ok": true,
+        "pieceCount": 2,
+        "pieceAreas2Mm2": ["4000000000", "8800000000"],
+        "parentArea2Mm2": "12800000000",
+        "inserted": [
+          [650020000, 670000000],
+          [650020000, 670100000]
+        ]
+      }
+    },
+    {
+      "id": "l-shape-reflex-to-corner",
+      "description": "Cut from the reflex corner to the outer corner (0, 0); both ends are vertices.",
+      "input": {
+        "ring": [
+          [650000000, 670000000],
+          [650100000, 670000000],
+          [650100000, 670040000],
+          [650040000, 670040000],
+          [650040000, 670100000],
+          [650000000, 670100000],
+          [650000000, 670000000]
+        ],
+        "line": [
+          [650050000, 670050000],
+          [649990000, 669990000]
+        ]
+      },
+      "expected": {
+        "ok": true,
+        "pieceCount": 2,
+        "pieceAreas2Mm2": ["6400000000", "6400000000"],
+        "parentArea2Mm2": "12800000000",
+        "inserted": []
+      }
+    },
+    {
+      "id": "u-shape-across-both-arms",
+      "description": "Horizontal line through both arms of a U.",
+      "input": {
+        "ring": [
+          [650000000, 670000000],
+          [650090000, 670000000],
+          [650090000, 670060000],
+          [650060000, 670060000],
+          [650060000, 670020000],
+          [650030000, 670020000],
+          [650030000, 670060000],
+          [650000000, 670060000],
+          [650000000, 670000000]
+        ],
+        "line": [
+          [649990000, 670040000],
+          [650100000, 670040000]
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "reason": "cut-more-than-two-pieces"
+      }
+    },
+    {
+      "id": "u-shape-across-base",
+      "description": "Horizontal line through the base of a U.",
+      "input": {
+        "ring": [
+          [650000000, 670000000],
+          [650090000, 670000000],
+          [650090000, 670060000],
+          [650060000, 670060000],
+          [650060000, 670020000],
+          [650030000, 670020000],
+          [650030000, 670060000],
+          [650000000, 670060000],
+          [650000000, 670000000]
+        ],
+        "line": [
+          [649990000, 670010000],
+          [650100000, 670010000]
+        ]
+      },
+      "expected": {
+        "ok": true,
+        "pieceCount": 2,
+        "pieceAreas2Mm2": ["1800000000", "6600000000"],
+        "parentArea2Mm2": "8400000000",
+        "inserted": [
+          [650000000, 670010000],
+          [650090000, 670010000]
+        ]
+      }
+    },
+    {
+      "id": "snap-along-vertical-edges",
+      "description": "Shallow line meets both vertical edges off the grid (y = 30000.25 and 30002.75); snapped along the edges, so the boundary does not move.",
+      "input": {
+        "ring": [
+          [650000000, 670000000],
+          [650100000, 670000000],
+          [650100000, 670100000],
+          [650000000, 670100000],
+          [650000000, 670000000]
+        ],
+        "line": [
+          [649990000, 670030000],
+          [650110000, 670030003]
+        ]
+      },
+      "expected": {
+        "ok": true,
+        "pieceCount": 2,
+        "pieceAreas2Mm2": ["6000300000", "13999700000"],
+        "parentArea2Mm2": "20000000000",
+        "inserted": [
+          [650000000, 670030000],
+          [650100000, 670030003]
+        ]
+      }
+    },
+    {
+      "id": "snap-half-rounds-up",
+      "description": "Intersection at y = 50000.5 exactly rounds half up to 50001.",
+      "input": {
+        "ring": [
+          [650000000, 670000000],
+          [650100000, 670000000],
+          [650100000, 670100000],
+          [650000000, 670100000],
+          [650000000, 670000000]
+        ],
+        "line": [
+          [649900000, 670050000],
+          [650300000, 670050002]
+        ]
+      },
+      "expected": {
+        "ok": true,
+        "pieceCount": 2,
+        "pieceAreas2Mm2": ["9999800000", "10000200000"],
+        "parentArea2Mm2": "20000000000",
+        "inserted": [
+          [650000000, 670050001],
+          [650100000, 670050001]
+        ]
+      }
+    },
+    {
+      "id": "snap-near-tie-rounds-down",
+      "description": "The line meets x = 650000000 at y = 670000000 + 50000000 / 100000001, just below a .5 tie (by 1 / 200000002). Exactly, it rounds down to 670000000. In doubles the value is exactly 670000000.5 and Math.round gives 670000001, so compute the point exactly. The other end, y = 670000000 + 49900000 / 100000001, also rounds down.",
+      "input": {
+        "ring": [
+          [649900000, 669950000],
+          [650000000, 669950000],
+          [650000000, 670050000],
+          [649900000, 670050000],
+          [649900000, 669950000]
+        ],
+        "line": [
+          [600000000, 670000000],
+          [700000001, 670000001]
+        ]
+      },
+      "expected": {
+        "ok": true,
+        "pieceCount": 2,
+        "pieceAreas2Mm2": ["10000000000", "10000000000"],
+        "parentArea2Mm2": "20000000000",
+        "inserted": [
+          [649900000, 670000000],
+          [650000000, 670000000]
+        ]
+      }
+    },
+    {
+      "id": "snap-moves-slanted-edge",
+      "description": "Vertical cut meets a slanted edge at y = 85000.5; the snapped vertex (50000, 85001) moves the boundary, adding 25,000 mm² to the parent.",
+      "input": {
+        "ring": [
+          [650000000, 670000000],
+          [650100000, 670000000],
+          [650100000, 670100000],
+          [650000000, 670070001],
+          [650000000, 670000000]
+        ],
+        "line": [
+          [650050000, 669990000],
+          [650050000, 670110000]
+        ]
+      },
+      "expected": {
+        "ok": true,
+        "pieceCount": 2,
+        "pieceAreas2Mm2": ["7750100000", "9250050000"],
+        "parentArea2Mm2": "17000150000",
+        "inserted": [
+          [650050000, 670000000],
+          [650050000, 670085001]
+        ]
+      }
+    },
+    {
+      "id": "snap-onto-existing-vertex",
+      "description": "Intersection (0, 0.4) snaps onto the corner (0, 0), which is used as is; the other end (100000, 0.8) snaps to (100000, 1).",
+      "input": {
+        "ring": [
+          [650000000, 670000000],
+          [650100000, 670000000],
+          [650100000, 670100000],
+          [650000000, 670100000],
+          [650000000, 670000000]
+        ],
+        "line": [
+          [649900000, 670000000],
+          [650150000, 670000001]
+        ],
+        "minAreaMm2": 10000
+      },
+      "expected": {
+        "ok": true,
+        "pieceCount": 2,
+        "pieceAreas2Mm2": ["100000", "19999900000"],
+        "parentArea2Mm2": "20000000000",
+        "inserted": [[650100000, 670000001]]
+      }
+    },
+    {
+      "id": "triangle-snap-on-hypotenuse",
+      "description": "Cut of a triangle; the hypotenuse intersection (66666.36, 33333.64) snaps to (66666, 33334), which lies on the hypotenuse.",
+      "input": {
+        "ring": [
+          [650000000, 670000000],
+          [650100000, 670000000],
+          [650000000, 670100000],
+          [650000000, 670000000]
+        ],
+        "line": [
+          [649990000, 670033333],
+          [650110000, 670033334]
+        ]
+      },
+      "expected": {
+        "ok": true,
+        "pieceCount": 2,
+        "pieceAreas2Mm2": ["4444422222", "5555577778"],
+        "parentArea2Mm2": "10000000000",
+        "inserted": [
+          [650000000, 670033333],
+          [650066666, 670033334]
+        ]
+      }
+    },
+    {
+      "id": "piece-below-minimum",
+      "description": "Cut 5 mm from the edge leaves a 0.5 m² strip, below the 1 m² default minimum.",
+      "input": {
+        "ring": [
+          [650000000, 670000000],
+          [650100000, 670000000],
+          [650100000, 670100000],
+          [650000000, 670100000],
+          [650000000, 670000000]
+        ],
+        "line": [
+          [650000005, 669990000],
+          [650000005, 670110000]
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "reason": "piece-below-minimum-area"
+      }
+    },
+    {
+      "id": "piece-above-lowered-minimum",
+      "description": "Same 5 mm strip with the minimum lowered to 0.1 m².",
+      "input": {
+        "ring": [
+          [650000000, 670000000],
+          [650100000, 670000000],
+          [650100000, 670100000],
+          [650000000, 670100000],
+          [650000000, 670000000]
+        ],
+        "line": [
+          [650000005, 669990000],
+          [650000005, 670110000]
+        ],
+        "minAreaMm2": 100000
+      },
+      "expected": {
+        "ok": true,
+        "pieceCount": 2,
+        "pieceAreas2Mm2": ["1000000", "19999000000"],
+        "parentArea2Mm2": "20000000000",
+        "inserted": [
+          [650000005, 670000000],
+          [650000005, 670100000]
+        ]
+      }
+    },
+    {
+      "id": "line-endpoint-out-of-extent",
+      "description": "Line endpoint outside the grid extent.",
+      "input": {
+        "ring": [
+          [650000000, 670000000],
+          [650100000, 670000000],
+          [650100000, 670100000],
+          [650000000, 670100000],
+          [650000000, 670000000]
+        ],
+        "line": [
+          [499000000, 670050000],
+          [650110000, 670050000]
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "reason": "out-of-extent"
+      }
+    }
+  ]
+}

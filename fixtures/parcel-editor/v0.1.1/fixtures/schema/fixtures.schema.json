@@ -1,0 +1,832 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "parcel-editor geometry fixtures",
+  "description": "One file per category. Coordinates are EPSG:3812 integer millimetres (see grid.json). Doubled areas are exact integers written as decimal strings.",
+  "type": "object",
+  "required": ["version", "category", "cases"],
+  "oneOf": [
+    {
+      "properties": {
+        "category": {
+          "const": "validate"
+        },
+        "cases": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/validateCase"
+          }
+        }
+      }
+    },
+    {
+      "properties": {
+        "category": {
+          "const": "cut"
+        },
+        "cases": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/cutCase"
+          }
+        }
+      }
+    },
+    {
+      "properties": {
+        "category": {
+          "const": "split-plan"
+        },
+        "cases": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/splitPlanCase"
+          }
+        }
+      }
+    },
+    {
+      "properties": {
+        "category": {
+          "const": "divide"
+        },
+        "cases": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/divideCase"
+          }
+        }
+      }
+    },
+    {
+      "properties": {
+        "category": {
+          "const": "neighbour-cut"
+        },
+        "cases": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/neighbourCutCase"
+          }
+        }
+      }
+    },
+    {
+      "properties": {
+        "category": {
+          "const": "roundtrip"
+        },
+        "cases": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/roundtripCase"
+          }
+        }
+      }
+    }
+  ],
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+    },
+    "category": {
+      "enum": ["validate", "cut", "split-plan", "divide", "neighbour-cut", "roundtrip"]
+    },
+    "cases": {
+      "type": "array"
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+    },
+    "description": {
+      "type": "string",
+      "minLength": 1
+    },
+    "point": {
+      "type": "array",
+      "prefixItems": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "integer"
+        }
+      ],
+      "items": false,
+      "minItems": 2
+    },
+    "anyPoint": {
+      "type": "array",
+      "prefixItems": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "number"
+        }
+      ],
+      "items": false,
+      "minItems": 2
+    },
+    "ring": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/point"
+      }
+    },
+    "line": {
+      "type": "array",
+      "prefixItems": [
+        {
+          "$ref": "#/$defs/point"
+        },
+        {
+          "$ref": "#/$defs/point"
+        }
+      ],
+      "items": false,
+      "minItems": 2
+    },
+    "lonLat": {
+      "type": "array",
+      "prefixItems": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "number"
+        }
+      ],
+      "items": false,
+      "minItems": 2
+    },
+    "intString": {
+      "type": "string",
+      "pattern": "^-?[0-9]+$"
+    },
+    "area2List": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/intString"
+      },
+      "description": "Doubled piece areas, sorted ascending."
+    },
+    "pointList": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/point"
+      },
+      "description": "Sorted by x, then y."
+    },
+    "minAreaMm2": {
+      "type": "number",
+      "minimum": 0
+    },
+    "reasonCode": {
+      "description": "Every reason code any operation can return. Stable strings; meanings repeated in grid.json reasonCodes.",
+      "oneOf": [
+        {
+          "const": "non-integer-coordinate",
+          "description": "A coordinate is not a safe integer number of millimetres (or a point is not two numbers, or a line is not two points)."
+        },
+        {
+          "const": "out-of-extent",
+          "description": "A point lies outside extentMm."
+        },
+        {
+          "const": "too-few-vertices",
+          "description": "Fewer than 3 distinct vertices."
+        },
+        {
+          "const": "duplicate-vertex",
+          "description": "A vertex is visited twice, not consecutively (the ring touches itself at a vertex)."
+        },
+        {
+          "const": "zero-area",
+          "description": "All vertices are collinear."
+        },
+        {
+          "const": "self-intersection",
+          "description": "Two non-adjacent edges cross or touch, or two adjacent edges fold back over each other (spike)."
+        },
+        {
+          "const": "cut-degenerate-line",
+          "description": "The two endpoints of the cut line are the same point."
+        },
+        {
+          "const": "cut-endpoint-inside",
+          "description": "A cut endpoint lies strictly inside the parcel; endpoints must be outside or on the boundary."
+        },
+        {
+          "const": "cut-along-edge",
+          "description": "The cut line overlaps a boundary edge over a positive length."
+        },
+        {
+          "const": "cut-misses-parcel",
+          "description": "The cut line does not pass through the parcel interior."
+        },
+        {
+          "const": "cut-more-than-two-pieces",
+          "description": "The cut line passes through the interior more than once, so it would make three or more pieces."
+        },
+        {
+          "const": "cut-snap-invalid",
+          "description": "After snapping, a piece, the parent or a neighbour would be invalid, or two of them would overlap."
+        },
+        {
+          "const": "piece-below-minimum-area",
+          "description": "A resulting piece is smaller than the minimum area."
+        },
+        {
+          "const": "plan-empty",
+          "description": "The split plan has no lines."
+        },
+        {
+          "const": "plan-line-invalid",
+          "description": "One line is not a valid two-piece cut of the original parcel; lineIndex and lineReason name it."
+        },
+        {
+          "const": "plan-duplicate-line",
+          "description": "Two lines cut along the same chord of the parcel (identical or overlapping collinear lines)."
+        },
+        {
+          "const": "unknown-parcel",
+          "description": "The target id is not in the set, or the set is not a list of { id, polygon } parcels."
+        },
+        {
+          "const": "duplicate-parcel-id",
+          "description": "Two parcels in the set have the same id."
+        },
+        {
+          "const": "set-overlap",
+          "description": "The input set already contains two parcels whose interiors intersect."
+        },
+        {
+          "const": "divide-invalid-target",
+          "description": "The target area is not between 0 and the parcel area, or parts is not an integer from 2 to 1000."
+        },
+        {
+          "const": "divide-invalid-angle",
+          "description": "The angle is not a finite number."
+        },
+        {
+          "const": "divide-angle-not-possible",
+          "description": "A cut at this angle would cross the parcel more than once (concave parcel); choose another angle."
+        },
+        {
+          "const": "divide-tolerance-not-met",
+          "description": "No cut at this angle gets within the tolerance of the target."
+        },
+        {
+          "const": "geojson-invalid",
+          "description": "Not a GeoJSON Polygon (or a Feature holding one) with finite [lon, lat] positions and at least 4 positions."
+        },
+        {
+          "const": "grid-json-invalid",
+          "description": "Not a grid-JSON object { crs: \"EPSG:3812\", unit: \"mm\", ring: [[x, y], ...] }."
+        },
+        {
+          "const": "not-closed",
+          "description": "The first and last positions of a GeoJSON ring differ."
+        },
+        {
+          "const": "holes-not-supported",
+          "description": "The polygon has interior rings; parcels have no holes."
+        }
+      ]
+    },
+    "validateReason": {
+      "enum": [
+        "non-integer-coordinate",
+        "out-of-extent",
+        "too-few-vertices",
+        "duplicate-vertex",
+        "zero-area",
+        "self-intersection"
+      ]
+    },
+    "cutReason": {
+      "enum": [
+        "non-integer-coordinate",
+        "out-of-extent",
+        "cut-degenerate-line",
+        "cut-endpoint-inside",
+        "cut-along-edge",
+        "cut-misses-parcel",
+        "cut-more-than-two-pieces",
+        "cut-snap-invalid",
+        "piece-below-minimum-area"
+      ]
+    },
+    "planReason": {
+      "enum": [
+        "plan-empty",
+        "plan-line-invalid",
+        "plan-duplicate-line",
+        "cut-snap-invalid",
+        "piece-below-minimum-area"
+      ]
+    },
+    "divideReason": {
+      "enum": [
+        "divide-invalid-target",
+        "divide-invalid-angle",
+        "divide-angle-not-possible",
+        "divide-tolerance-not-met",
+        "cut-snap-invalid",
+        "piece-below-minimum-area"
+      ]
+    },
+    "setReason": {
+      "enum": ["unknown-parcel", "duplicate-parcel-id", "set-overlap"]
+    },
+    "parseReason": {
+      "description": "Reasons for GeoJSON and grid-JSON input (not used by fixture files; listed for clients).",
+      "enum": [
+        "geojson-invalid",
+        "grid-json-invalid",
+        "not-closed",
+        "holes-not-supported",
+        "non-integer-coordinate",
+        "out-of-extent",
+        "too-few-vertices",
+        "duplicate-vertex",
+        "zero-area",
+        "self-intersection"
+      ]
+    },
+    "validateCase": {
+      "type": "object",
+      "required": ["id", "description", "input", "expected"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "description": {
+          "$ref": "#/$defs/description"
+        },
+        "input": {
+          "type": "object",
+          "required": ["ring"],
+          "additionalProperties": false,
+          "properties": {
+            "ring": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/anyPoint"
+              }
+            }
+          }
+        },
+        "expected": {
+          "oneOf": [
+            {
+              "type": "object",
+              "required": ["ok", "area2Mm2", "areaMm2", "vertexCount", "jtsValid"],
+              "additionalProperties": false,
+              "properties": {
+                "ok": {
+                  "const": true
+                },
+                "area2Mm2": {
+                  "$ref": "#/$defs/intString"
+                },
+                "areaMm2": {
+                  "type": "number"
+                },
+                "vertexCount": {
+                  "type": "integer",
+                  "minimum": 3,
+                  "description": "Distinct vertices of the canonical ring (without the closing point)."
+                },
+                "ring": {
+                  "$ref": "#/$defs/ring",
+                  "description": "Canonical ring, when given."
+                },
+                "jtsValid": {
+                  "type": "boolean"
+                }
+              }
+            },
+            {
+              "type": "object",
+              "required": ["ok", "reason", "jtsValid"],
+              "additionalProperties": false,
+              "properties": {
+                "ok": {
+                  "const": false
+                },
+                "reason": {
+                  "$ref": "#/$defs/validateReason"
+                },
+                "jtsValid": {
+                  "type": "boolean"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "piecesExpected": {
+      "type": "object",
+      "required": ["ok", "pieceCount"],
+      "additionalProperties": false,
+      "properties": {
+        "ok": {
+          "const": true
+        },
+        "pieceCount": {
+          "type": "integer",
+          "minimum": 2
+        },
+        "pieceAreas2Mm2": {
+          "$ref": "#/$defs/area2List"
+        },
+        "parentArea2Mm2": {
+          "$ref": "#/$defs/intString"
+        },
+        "inserted": {
+          "$ref": "#/$defs/pointList"
+        }
+      }
+    },
+    "cutCase": {
+      "type": "object",
+      "required": ["id", "description", "input", "expected"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "description": {
+          "$ref": "#/$defs/description"
+        },
+        "input": {
+          "type": "object",
+          "required": ["ring", "line"],
+          "additionalProperties": false,
+          "properties": {
+            "ring": {
+              "$ref": "#/$defs/ring"
+            },
+            "line": {
+              "$ref": "#/$defs/line"
+            },
+            "minAreaMm2": {
+              "$ref": "#/$defs/minAreaMm2"
+            }
+          }
+        },
+        "expected": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/piecesExpected"
+            },
+            {
+              "type": "object",
+              "required": ["ok", "reason"],
+              "additionalProperties": false,
+              "properties": {
+                "ok": {
+                  "const": false
+                },
+                "reason": {
+                  "$ref": "#/$defs/cutReason"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "splitPlanCase": {
+      "type": "object",
+      "required": ["id", "description", "input", "expected"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "description": {
+          "$ref": "#/$defs/description"
+        },
+        "input": {
+          "type": "object",
+          "required": ["ring", "lines"],
+          "additionalProperties": false,
+          "properties": {
+            "ring": {
+              "$ref": "#/$defs/ring"
+            },
+            "lines": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/line"
+              }
+            },
+            "minAreaMm2": {
+              "$ref": "#/$defs/minAreaMm2"
+            }
+          }
+        },
+        "expected": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/piecesExpected"
+            },
+            {
+              "type": "object",
+              "required": ["ok", "reason"],
+              "additionalProperties": false,
+              "properties": {
+                "ok": {
+                  "const": false
+                },
+                "reason": {
+                  "$ref": "#/$defs/planReason"
+                },
+                "lineIndex": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "lineReason": {
+                  "$ref": "#/$defs/cutReason"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "divideCase": {
+      "type": "object",
+      "required": ["id", "description", "input", "expected"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "description": {
+          "$ref": "#/$defs/description"
+        },
+        "input": {
+          "type": "object",
+          "required": ["ring", "target"],
+          "additionalProperties": false,
+          "properties": {
+            "ring": {
+              "$ref": "#/$defs/ring"
+            },
+            "target": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "required": ["mode", "targetMm2"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "mode": {
+                      "const": "split-off"
+                    },
+                    "targetMm2": {
+                      "type": "number"
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "required": ["mode", "parts"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "mode": {
+                      "const": "equal-parts"
+                    },
+                    "parts": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              ]
+            },
+            "angleDeg": {
+              "type": "number"
+            },
+            "minAreaMm2": {
+              "$ref": "#/$defs/minAreaMm2"
+            }
+          }
+        },
+        "expected": {
+          "oneOf": [
+            {
+              "type": "object",
+              "required": ["ok", "pieceCount", "targetsMm2", "toleranceMm2"],
+              "additionalProperties": false,
+              "properties": {
+                "ok": {
+                  "const": true
+                },
+                "pieceCount": {
+                  "type": "integer",
+                  "minimum": 2
+                },
+                "targetsMm2": {
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  },
+                  "description": "Split-off: the one target. Equal parts: one target per part."
+                },
+                "toleranceMm2": {
+                  "type": "number"
+                },
+                "pieceAreas2Mm2": {
+                  "$ref": "#/$defs/area2List",
+                  "description": "Reference output of parcel-geom (the closest offset), sorted ascending. Not normative: another cut within the tolerance is also correct."
+                }
+              },
+              "description": "Normative: pieceCount, toleranceMm2 and each piece (in sweep order) within toleranceMm2 of its target, plus validity and area conservation. pieceAreas2Mm2 is reference output (grid.json divideTolerance.referenceOnly)."
+            },
+            {
+              "type": "object",
+              "required": ["ok", "reason"],
+              "additionalProperties": false,
+              "properties": {
+                "ok": {
+                  "const": false
+                },
+                "reason": {
+                  "$ref": "#/$defs/divideReason"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "neighbourCutCase": {
+      "type": "object",
+      "required": ["id", "description", "input", "expected"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "description": {
+          "$ref": "#/$defs/description"
+        },
+        "input": {
+          "type": "object",
+          "required": ["parcels", "targetId", "lines"],
+          "additionalProperties": false,
+          "properties": {
+            "parcels": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["id", "ring"],
+                "additionalProperties": false,
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "ring": {
+                    "$ref": "#/$defs/ring"
+                  }
+                }
+              }
+            },
+            "targetId": {
+              "type": "string"
+            },
+            "lines": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "$ref": "#/$defs/line"
+              },
+              "description": "One line: a single cut. More: a split plan."
+            },
+            "minAreaMm2": {
+              "$ref": "#/$defs/minAreaMm2"
+            }
+          }
+        },
+        "expected": {
+          "oneOf": [
+            {
+              "type": "object",
+              "required": ["ok", "pieceCount", "neighbours"],
+              "additionalProperties": false,
+              "properties": {
+                "ok": {
+                  "const": true
+                },
+                "pieceCount": {
+                  "type": "integer",
+                  "minimum": 2
+                },
+                "pieceAreas2Mm2": {
+                  "$ref": "#/$defs/area2List"
+                },
+                "inserted": {
+                  "$ref": "#/$defs/pointList"
+                },
+                "neighbours": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": ["id", "vertexCount", "area2Mm2"],
+                    "additionalProperties": false,
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "vertexCount": {
+                        "type": "integer",
+                        "minimum": 3
+                      },
+                      "area2Mm2": {
+                        "$ref": "#/$defs/intString"
+                      },
+                      "contains": {
+                        "$ref": "#/$defs/pointList",
+                        "description": "Vertices the neighbour must have after the cut."
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "type": "object",
+              "required": ["ok", "reason"],
+              "additionalProperties": false,
+              "properties": {
+                "ok": {
+                  "const": false
+                },
+                "reason": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/cutReason"
+                    },
+                    {
+                      "$ref": "#/$defs/planReason"
+                    },
+                    {
+                      "$ref": "#/$defs/setReason"
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "roundtripCase": {
+      "type": "object",
+      "required": ["id", "description", "input", "expected"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "description": {
+          "$ref": "#/$defs/description"
+        },
+        "input": {
+          "type": "object",
+          "required": ["grid"],
+          "additionalProperties": false,
+          "properties": {
+            "grid": {
+              "$ref": "#/$defs/point"
+            }
+          }
+        },
+        "expected": {
+          "type": "object",
+          "required": ["lonLat"],
+          "additionalProperties": false,
+          "properties": {
+            "lonLat": {
+              "$ref": "#/$defs/lonLat",
+              "description": "[longitude, latitude] in degrees, at most 9 decimals."
+            }
+          },
+          "description": "parcel-geom's fromGrid(input.grid) (proj4 2.23.0, 9 decimals half up), normative for parcel-geom. Another engine passes when its own lonLat is within grid.json wgs84.crossEngine.toleranceDeg of this on each axis and both its lonLat and this lonLat project back to input.grid exactly."
+        }
+      }
+    }
+  }
+}

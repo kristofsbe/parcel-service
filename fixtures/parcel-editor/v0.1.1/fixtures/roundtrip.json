@@ -1,0 +1,97 @@
+{
+  "$schema": "./schema/fixtures.schema.json",
+  "version": "0.1.1",
+  "category": "roundtrip",
+  "cases": [
+    {
+      "id": "projection-origin",
+      "description": "False origin of EPSG:3812: maps to lat_0 = 50.797815, lon_0 = 4.359215833 (by definition of the projection).",
+      "input": {
+        "grid": [649328000, 665262000]
+      },
+      "expected": {
+        "lonLat": [4.359215833, 50.797815]
+      }
+    },
+    {
+      "id": "brussels",
+      "description": "A point in Brussels.",
+      "input": {
+        "grid": [649000123, 666000457]
+      },
+      "expected": {
+        "lonLat": [4.354564341, 50.804453411]
+      }
+    },
+    {
+      "id": "ostend",
+      "description": "A point near Ostend (west coast).",
+      "input": {
+        "grid": [520000001, 712000003]
+      },
+      "expected": {
+        "lonLat": [2.508593594, 51.203461663]
+      }
+    },
+    {
+      "id": "antwerp",
+      "description": "A point near Antwerp (north).",
+      "input": {
+        "grid": [652000777, 712000555]
+      },
+      "expected": {
+        "lonLat": [4.397469925, 51.217947591]
+      }
+    },
+    {
+      "id": "liege",
+      "description": "A point near Liege (east).",
+      "input": {
+        "grid": [735000999, 645000001]
+      },
+      "expected": {
+        "lonLat": [5.569668446, 50.609383483]
+      }
+    },
+    {
+      "id": "arlon",
+      "description": "A point near Arlon (south-east).",
+      "input": {
+        "grid": [753000013, 551000029]
+      },
+      "expected": {
+        "lonLat": [5.79817819, 49.761518004]
+      }
+    },
+    {
+      "id": "fixture-origin",
+      "description": "Origin of the synthetic parcels in these fixtures.",
+      "input": {
+        "grid": [650000000, 670000000]
+      },
+      "expected": {
+        "lonLat": [4.368756586, 50.840407583]
+      }
+    },
+    {
+      "id": "extent-min-corner",
+      "description": "Lower-left corner of the grid extent. The exact latitude is about 49.2934750165, close to a rounding boundary: proj4 2.23.0 gives 49.293475016 (expected), PROJ 9.8.1 gives 49.293475017. Both project back to this grid point, so both pass under grid.json wgs84.crossEngine.",
+      "input": {
+        "grid": [500000000, 500000000]
+      },
+      "expected": {
+        "lonLat": [2.306392329, 49.293475016]
+      }
+    },
+    {
+      "id": "extent-max-corner",
+      "description": "Upper-right corner of the grid extent.",
+      "input": {
+        "grid": [810000000, 760000000]
+      },
+      "expected": {
+        "lonLat": [6.679551867, 51.626792008]
+      }
+    }
+  ]
+}

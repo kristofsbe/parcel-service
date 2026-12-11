@@ -1,0 +1,25 @@
+{
+  "version": "0.1.0",
+  "category": "cut",
+  "note": "parcel-service additions in the format of parcel-editor fixtures v0.1.0. Expected values worked out by hand.",
+  "cases": [
+    {
+      "id": "endpoints-on-vertex-and-edge",
+      "description": "Both endpoints on the boundary: the corner (0, 0) and the middle of the right edge.",
+      "input": {
+        "ring": [[650000000, 670000000], [650100000, 670000000], [650100000, 670100000], [650000000, 670100000], [650000000, 670000000]],
+        "line": [[650000000, 670000000], [650100000, 670050000]]
+      },
+      "expected": { "ok": true, "pieceCount": 2, "pieceAreas2Mm2": ["5000000000", "15000000000"], "parentArea2Mm2": "20000000000", "inserted": [[650100000, 670050000]] }
+    },
+    {
+      "id": "ends-on-reflex-vertex-from-outside",
+      "description": "Segment in the notch of an L that ends on the reflex corner: it never enters the parcel.",
+      "input": {
+        "ring": [[650000000, 670000000], [650100000, 670000000], [650100000, 670040000], [650040000, 670040000], [650040000, 670100000], [650000000, 670100000], [650000000, 670000000]],
+        "line": [[650060000, 670060000], [650040000, 670040000]]
+      },
+      "expected": { "ok": false, "reason": "cut-misses-parcel" }
+    }
+  ]
+}

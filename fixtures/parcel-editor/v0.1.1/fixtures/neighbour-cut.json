@@ -1,0 +1,706 @@
+{
+  "$schema": "./schema/fixtures.schema.json",
+  "version": "0.1.1",
+  "category": "neighbour-cut",
+  "cases": [
+    {
+      "id": "shared-vertical-edge-off-grid",
+      "description": "Cut of a ends on the edge shared with b at y = 30000.92; the snapped vertex (100000, 30001) is inserted into both.",
+      "input": {
+        "parcels": [
+          {
+            "id": "a",
+            "ring": [
+              [650000000, 670000000],
+              [650100000, 670000000],
+              [650100000, 670100000],
+              [650000000, 670100000],
+              [650000000, 670000000]
+            ]
+          },
+          {
+            "id": "b",
+            "ring": [
+              [650100000, 670000000],
+              [650200000, 670000000],
+              [650200000, 670100000],
+              [650100000, 670100000],
+              [650100000, 670000000]
+            ]
+          }
+        ],
+        "targetId": "a",
+        "lines": [
+          [
+            [649990000, 670030000],
+            [650110000, 670030001]
+          ]
+        ]
+      },
+      "expected": {
+        "ok": true,
+        "pieceCount": 2,
+        "pieceAreas2Mm2": ["6000100000", "13999900000"],
+        "inserted": [
+          [650000000, 670030000],
+          [650100000, 670030001]
+        ],
+        "neighbours": [
+          {
+            "id": "b",
+            "vertexCount": 5,
+            "area2Mm2": "20000000000",
+            "contains": [[650100000, 670030001]]
+          }
+        ]
+      }
+    },
+    {
+      "id": "shared-slanted-edge-snap-moves",
+      "description": "Shared edge is slanted; the intersection (115000.3, 50001) snaps to (115000, 50001), off the original edge. Both parcels get the same vertex, so a loses and b gains exactly 15,000 mm².",
+      "input": {
+        "parcels": [
+          {
+            "id": "a",
+            "ring": [
+              [650000000, 670000000],
+              [650100000, 670000000],
+              [650130000, 670100000],
+              [650000000, 670100000],
+              [650000000, 670000000]
+            ]
+          },
+          {
+            "id": "b",
+            "ring": [
+              [650100000, 670000000],
+              [650200000, 670000000],
+              [650200000, 670100000],
+              [650130000, 670100000],
+              [650100000, 670000000]
+            ]
+          }
+        ],
+        "targetId": "a",
+        "lines": [
+          [
+            [649990000, 670050001],
+            [650150000, 670050001]
+          ]
+        ]
+      },
+      "expected": {
+        "ok": true,
+        "pieceCount": 2,
+        "pieceAreas2Mm2": ["10750215000", "12249755000"],
+        "inserted": [
+          [650000000, 670050001],
+          [650115000, 670050001]
+        ],
+        "neighbours": [
+          {
+            "id": "b",
+            "vertexCount": 5,
+            "area2Mm2": "17000030000",
+            "contains": [[650115000, 670050001]]
+          }
+        ]
+      }
+    },
+    {
+      "id": "partly-shared-slanted-edge",
+      "description": "b and c each share part of a's slanted edge (T-junction at (118000, 60000)). The junction vertex is added to a first, then the snapped vertex goes into a and b; c is unchanged.",
+      "input": {
+        "parcels": [
+          {
+            "id": "a",
+            "ring": [
+              [650000000, 670000000],
+              [650100000, 670000000],
+              [650130000, 670100000],
+              [650000000, 670100000],
+              [650000000, 670000000]
+            ]
+          },
+          {
+            "id": "b",
+            "ring": [
+              [650100000, 670000000],
+              [650200000, 670000000],
+              [650200000, 670060000],
+              [650118000, 670060000],
+              [650100000, 670000000]
+            ]
+          },
+          {
+            "id": "c",
+            "ring": [
+              [650118000, 670060000],
+              [650200000, 670060000],
+              [650200000, 670100000],
+              [650130000, 670100000],
+              [650118000, 670060000]
+            ]
+          }
+        ],
+        "targetId": "a",
+        "lines": [
+          [
+            [649990000, 670050001],
+            [650150000, 670050001]
+          ]
+        ]
+      },
+      "expected": {
+        "ok": true,
+        "pieceCount": 2,
+        "pieceAreas2Mm2": ["10750215000", "12249767000"],
+        "inserted": [
+          [650000000, 670050001],
+          [650115000, 670050001]
+        ],
+        "neighbours": [
+          {
+            "id": "b",
+            "vertexCount": 5,
+            "area2Mm2": "10920018000",
+            "contains": [[650115000, 670050001]]
+          },
+          {
+            "id": "c",
+            "vertexCount": 4,
+            "area2Mm2": "6080000000"
+          }
+        ]
+      }
+    },
+    {
+      "id": "partly-shared-edge-cut-outside-shared-part",
+      "description": "As partly-shared-slanted-edge without b: c shares only the upper part of a's slanted edge and the cut meets the edge below it. The junction (118000, 60000) is still added to a first, so a's upper piece keeps the edge c has; c is unchanged.",
+      "input": {
+        "parcels": [
+          {
+            "id": "a",
+            "ring": [
+              [650000000, 670000000],
+              [650100000, 670000000],
+              [650130000, 670100000],
+              [650000000, 670100000],
+              [650000000, 670000000]
+            ]
+          },
+          {
+            "id": "c",
+            "ring": [
+              [650118000, 670060000],
+              [650200000, 670060000],
+              [650200000, 670100000],
+              [650130000, 670100000],
+              [650118000, 670060000]
+            ]
+          }
+        ],
+        "targetId": "a",
+        "lines": [
+          [
+            [649990000, 670050001],
+            [650150000, 670050001]
+          ]
+        ]
+      },
+      "expected": {
+        "ok": true,
+        "pieceCount": 2,
+        "pieceAreas2Mm2": ["10750215000", "12249767000"],
+        "inserted": [
+          [650000000, 670050001],
+          [650115000, 670050001]
+        ],
+        "neighbours": [
+          {
+            "id": "c",
+            "vertexCount": 4,
+            "area2Mm2": "6080000000"
+          }
+        ]
+      }
+    },
+    {
+      "id": "t-junction-neighbour-edge-longer",
+      "description": "b's west edge is longer than a's east edge; a's corners and the snapped vertex are inserted into b.",
+      "input": {
+        "parcels": [
+          {
+            "id": "a",
+            "ring": [
+              [650000000, 670000000],
+              [650100000, 670000000],
+              [650100000, 670100000],
+              [650000000, 670100000],
+              [650000000, 670000000]
+            ]
+          },
+          {
+            "id": "b",
+            "ring": [
+              [650100000, 669950000],
+              [650200000, 669950000],
+              [650200000, 670150000],
+              [650100000, 670150000],
+              [650100000, 669950000]
+            ]
+          }
+        ],
+        "targetId": "a",
+        "lines": [
+          [
+            [649990000, 670030000],
+            [650110000, 670030001]
+          ]
+        ]
+      },
+      "expected": {
+        "ok": true,
+        "pieceCount": 2,
+        "pieceAreas2Mm2": ["6000100000", "13999900000"],
+        "inserted": [
+          [650000000, 670030000],
+          [650100000, 670030001]
+        ],
+        "neighbours": [
+          {
+            "id": "b",
+            "vertexCount": 7,
+            "area2Mm2": "40000000000",
+            "contains": [
+              [650100000, 670000000],
+              [650100000, 670030001],
+              [650100000, 670100000]
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "cut-through-shared-vertex",
+      "description": "Diagonal of a through the corner it shares with b: nothing is inserted, b is unchanged.",
+      "input": {
+        "parcels": [
+          {
+            "id": "a",
+            "ring": [
+              [650000000, 670000000],
+              [650100000, 670000000],
+              [650100000, 670100000],
+              [650000000, 670100000],
+              [650000000, 670000000]
+            ]
+          },
+          {
+            "id": "b",
+            "ring": [
+              [650100000, 670000000],
+              [650200000, 670000000],
+              [650200000, 670100000],
+              [650100000, 670100000],
+              [650100000, 670000000]
+            ]
+          }
+        ],
+        "targetId": "a",
+        "lines": [
+          [
+            [649990000, 669990000],
+            [650110000, 670110000]
+          ]
+        ]
+      },
+      "expected": {
+        "ok": true,
+        "pieceCount": 2,
+        "pieceAreas2Mm2": ["10000000000", "10000000000"],
+        "inserted": [],
+        "neighbours": [
+          {
+            "id": "b",
+            "vertexCount": 4,
+            "area2Mm2": "20000000000"
+          }
+        ]
+      }
+    },
+    {
+      "id": "cut-through-vertex-on-neighbour-edge",
+      "description": "a's corner (100000, 100000) lies inside b's long edge (T-junction). A cut through that corner adds no vertex to a, but the corner becomes a vertex of b (a chord end point strictly inside a neighbour edge is inserted into it). b's area does not change. The T-junction at a's other corner (100000, 0) is in the input and stays.",
+      "input": {
+        "parcels": [
+          {
+            "id": "a",
+            "ring": [
+              [650000000, 670000000],
+              [650100000, 670000000],
+              [650100000, 670100000],
+              [650000000, 670100000],
+              [650000000, 670000000]
+            ]
+          },
+          {
+            "id": "b",
+            "ring": [
+              [650100000, 669950000],
+              [650200000, 669950000],
+              [650200000, 670150000],
+              [650100000, 670150000],
+              [650100000, 669950000]
+            ]
+          }
+        ],
+        "targetId": "a",
+        "lines": [
+          [
+            [649990000, 669990000],
+            [650110000, 670110000]
+          ]
+        ]
+      },
+      "expected": {
+        "ok": true,
+        "pieceCount": 2,
+        "pieceAreas2Mm2": ["10000000000", "10000000000"],
+        "inserted": [],
+        "neighbours": [
+          {
+            "id": "b",
+            "vertexCount": 5,
+            "area2Mm2": "40000000000",
+            "contains": [[650100000, 670100000]]
+          }
+        ]
+      }
+    },
+    {
+      "id": "cut-through-target-vertex-inside-neighbour-edge",
+      "description": "a has a vertex at the middle of its right edge (100000, 50000); b's left edge spans it without a vertex. A horizontal cut through that vertex makes it a chord end point, so it is inserted into b's edge. Afterwards a's pieces and b share identical edges. The left end (0, 50000) is a grid point and is inserted into a.",
+      "input": {
+        "parcels": [
+          {
+            "id": "a",
+            "ring": [
+              [650000000, 670000000],
+              [650100000, 670000000],
+              [650100000, 670050000],
+              [650100000, 670100000],
+              [650000000, 670100000],
+              [650000000, 670000000]
+            ]
+          },
+          {
+            "id": "b",
+            "ring": [
+              [650100000, 670000000],
+              [650200000, 670000000],
+              [650200000, 670100000],
+              [650100000, 670100000],
+              [650100000, 670000000]
+            ]
+          }
+        ],
+        "targetId": "a",
+        "lines": [
+          [
+            [649990000, 670050000],
+            [650110000, 670050000]
+          ]
+        ]
+      },
+      "expected": {
+        "ok": true,
+        "pieceCount": 2,
+        "pieceAreas2Mm2": ["10000000000", "10000000000"],
+        "inserted": [[650000000, 670050000]],
+        "neighbours": [
+          {
+            "id": "b",
+            "vertexCount": 5,
+            "area2Mm2": "20000000000",
+            "contains": [[650100000, 670050000]]
+          }
+        ]
+      }
+    },
+    {
+      "id": "plan-through-target-vertex-inside-neighbour-edge",
+      "description": "Split plan on the same set: the horizontal line through a's vertex (100000, 50000) and a vertical line at x = 50000. Four 50 m x 50 m pieces; the vertex is inserted into b's edge as for a single cut.",
+      "input": {
+        "parcels": [
+          {
+            "id": "a",
+            "ring": [
+              [650000000, 670000000],
+              [650100000, 670000000],
+              [650100000, 670050000],
+              [650100000, 670100000],
+              [650000000, 670100000],
+              [650000000, 670000000]
+            ]
+          },
+          {
+            "id": "b",
+            "ring": [
+              [650100000, 670000000],
+              [650200000, 670000000],
+              [650200000, 670100000],
+              [650100000, 670100000],
+              [650100000, 670000000]
+            ]
+          }
+        ],
+        "targetId": "a",
+        "lines": [
+          [
+            [649990000, 670050000],
+            [650110000, 670050000]
+          ],
+          [
+            [650050000, 669990000],
+            [650050000, 670110000]
+          ]
+        ]
+      },
+      "expected": {
+        "ok": true,
+        "pieceCount": 4,
+        "pieceAreas2Mm2": ["5000000000", "5000000000", "5000000000", "5000000000"],
+        "inserted": [
+          [650000000, 670050000],
+          [650050000, 670000000],
+          [650050000, 670050000],
+          [650050000, 670100000]
+        ],
+        "neighbours": [
+          {
+            "id": "b",
+            "vertexCount": 5,
+            "area2Mm2": "20000000000",
+            "contains": [[650100000, 670050000]]
+          }
+        ]
+      }
+    },
+    {
+      "id": "snap-invalid-before-minimum-area",
+      "description": "Two checks fail; cut-snap-invalid comes before piece-below-minimum-area in checkOrder.cut. The cut meets the shared edge (100000, 0)-(100001, 100000) at the exact point (100000.5, 50000), which snaps to (100001, 50000): that is already a vertex of the thin neighbour b, so b would get a duplicate vertex. Both pieces (doubled areas 10000050000 and 10000100000) are also below the 6,000 m2 minimum.",
+      "input": {
+        "parcels": [
+          {
+            "id": "a",
+            "ring": [
+              [650000000, 670000000],
+              [650100000, 670000000],
+              [650100001, 670100000],
+              [650000000, 670100000],
+              [650000000, 670000000]
+            ]
+          },
+          {
+            "id": "b",
+            "ring": [
+              [650100000, 670000000],
+              [650100001, 670050000],
+              [650100001, 670100000],
+              [650100000, 670000000]
+            ]
+          }
+        ],
+        "targetId": "a",
+        "lines": [
+          [
+            [649990000, 670050000],
+            [650110000, 670050000]
+          ]
+        ],
+        "minAreaMm2": 6000000000
+      },
+      "expected": {
+        "ok": false,
+        "reason": "cut-snap-invalid"
+      }
+    },
+    {
+      "id": "plan-next-to-slanted-neighbour",
+      "description": "Split plan of a with a vertical and a horizontal line; the horizontal one ends on the slanted shared edge.",
+      "input": {
+        "parcels": [
+          {
+            "id": "a",
+            "ring": [
+              [650000000, 670000000],
+              [650100000, 670000000],
+              [650130000, 670100000],
+              [650000000, 670100000],
+              [650000000, 670000000]
+            ]
+          },
+          {
+            "id": "b",
+            "ring": [
+              [650100000, 670000000],
+              [650200000, 670000000],
+              [650200000, 670100000],
+              [650130000, 670100000],
+              [650100000, 670000000]
+            ]
+          }
+        ],
+        "targetId": "a",
+        "lines": [
+          [
+            [649990000, 670050001],
+            [650150000, 670050001]
+          ],
+          [
+            [650050000, 669990000],
+            [650050000, 670110000]
+          ]
+        ]
+      },
+      "expected": {
+        "ok": true,
+        "pieceCount": 4,
+        "pieceAreas2Mm2": ["4999900000", "5000100000", "5750115000", "7249855000"],
+        "inserted": [
+          [650000000, 670050001],
+          [650050000, 670000000],
+          [650050000, 670050001],
+          [650050000, 670100000],
+          [650115000, 670050001]
+        ],
+        "neighbours": [
+          {
+            "id": "b",
+            "vertexCount": 5,
+            "area2Mm2": "17000030000",
+            "contains": [[650115000, 670050001]]
+          }
+        ]
+      }
+    },
+    {
+      "id": "neighbour-endpoint-inside-target",
+      "description": "Cut endpoint inside the target is refused as for a single cut.",
+      "input": {
+        "parcels": [
+          {
+            "id": "a",
+            "ring": [
+              [650000000, 670000000],
+              [650100000, 670000000],
+              [650100000, 670100000],
+              [650000000, 670100000],
+              [650000000, 670000000]
+            ]
+          },
+          {
+            "id": "b",
+            "ring": [
+              [650100000, 670000000],
+              [650200000, 670000000],
+              [650200000, 670100000],
+              [650100000, 670100000],
+              [650100000, 670000000]
+            ]
+          }
+        ],
+        "targetId": "a",
+        "lines": [
+          [
+            [650050000, 670050000],
+            [650150000, 670050000]
+          ]
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "reason": "cut-endpoint-inside"
+      }
+    },
+    {
+      "id": "unknown-target",
+      "description": "Target id not in the set.",
+      "input": {
+        "parcels": [
+          {
+            "id": "a",
+            "ring": [
+              [650000000, 670000000],
+              [650100000, 670000000],
+              [650100000, 670100000],
+              [650000000, 670100000],
+              [650000000, 670000000]
+            ]
+          },
+          {
+            "id": "b",
+            "ring": [
+              [650100000, 670000000],
+              [650200000, 670000000],
+              [650200000, 670100000],
+              [650100000, 670100000],
+              [650100000, 670000000]
+            ]
+          }
+        ],
+        "targetId": "z",
+        "lines": [
+          [
+            [650050000, 669990000],
+            [650050000, 670110000]
+          ]
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "reason": "unknown-parcel"
+      }
+    },
+    {
+      "id": "input-set-overlaps",
+      "description": "The input set already overlaps (b reaches 1 m into a).",
+      "input": {
+        "parcels": [
+          {
+            "id": "a",
+            "ring": [
+              [650000000, 670000000],
+              [650100000, 670000000],
+              [650100000, 670100000],
+              [650000000, 670100000],
+              [650000000, 670000000]
+            ]
+          },
+          {
+            "id": "b",
+            "ring": [
+              [650099000, 670000000],
+              [650199000, 670000000],
+              [650199000, 670100000],
+              [650099000, 670100000],
+              [650099000, 670000000]
+            ]
+          }
+        ],
+        "targetId": "a",
+        "lines": [
+          [
+            [650050000, 669990000],
+            [650050000, 670110000]
+          ]
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "reason": "set-overlap"
+      }
+    }
+  ]
+}
