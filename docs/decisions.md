@@ -1,6 +1,12 @@
 # Decisions
 
-Short records of design choices, spike results and rejected agent changes. Newest last.
+The records below follow the evolution of the service. Earlier entries retain the tests, dependencies and API versions used at the time. For the current behaviour, start with the [split walkthrough](walkthrough.md) or the [release results](proof.md).
+
+| Question | Decision |
+| --- | --- |
+| Why lock a whole dataset? | [ADR-005](#adr-005--no-overlap-enforcement-dataset-advisory-lock-deferred-trigger-as-backstop-2026-12-11) |
+| What happens during a split? | [ADR-010](#adr-010--rest-api-on-contract-v030-2026-12-11) and [ADR-019](#adr-019--reads-and-splits-after-v010-2026-12-12) |
+| Which geometry cases are shared with the editor? | [ADR-018](#adr-018--shared-fixtures-020-2026-12-11) |
 
 ## ADR-001 · API contract v0.1 (2026-12-11)
 
@@ -14,7 +20,7 @@ Short records of design choices, spike results and rejected agent changes. Newes
 - A split plan is one request with one or more lines. The parent is retired, not deleted, so lineage stays readable. Boundary points of the cut are inserted into active neighbours sharing that edge in the same transaction; those neighbours are returned with their new versions.
 - Parcels belong to a dataset. The dataset is the unit of the advisory lock that serializes writers.
 - Reason codes for invalid geometry and invalid splits are open string sets. They are aligned with parcel-geom's codes once its fixtures are published; clients accept unknown codes.
-- No authentication in v1. The service is never deployed publicly (see plan: video only).
+- No authentication in v1. The service runs locally and in tests.
 
 ## ADR-002 · Foundation (2026-12-11)
 
@@ -163,7 +169,7 @@ Decisions:
 - `Topology.insert` from the first plan is dropped: the shared-edge rule needs the exact point, so `splitInSet` updates the neighbours in the same computation. `EdgeInsertion` still records which original parent edge got which snapped point.
 - Test dependency: `junit-jupiter` (Boot-managed) in core test scope; fixtures are read with a small JSON reader in test code.
 
-Properties (own seeded generator; `@ParameterizedTest` over fixed seeds 1-4 plus one extra seed from `PROPERTY_SEED`, fixed when `CI` is set, else the clock, printed; every failure prints seed, case and WKT). 5,000 cases per seed, so 20,000 per property in CI; all core tests take about 15 s:
+Properties (own seeded generator; `@ParameterizedTest` over fixed seeds 1-4 plus one extra seed from `PROPERTY_SEED`, fixed when `CI` is set, else the clock, printed; every failure prints seed, case and WKT). 5,000 cases per seed, so 25,000 per property across five seeds in CI, all core tests take about 15 s:
 
 - validator: agrees with JTS `IsValidOp` on millimetre rings (valid and broken ones); valid output canonical, valid in metres, exact area, idempotent; off-grid input refused; snapping idempotent and on the grid.
 - single cut: two pieces, valid, interior-disjoint, covered by the parent, exact conservation, the area bound and its exact one-vertex form; the line classification agrees with a JTS oracle (polygonize the boundary noded with the unsnapped line: one face = misses, three or more = more than two pieces).
@@ -172,7 +178,7 @@ Properties (own seeded generator; `@ParameterizedTest` over fixed seeds 1-4 plus
 - overlap: symmetric, equals `relate(a, b, "T********")`, true for equality and containment, false for a shared edge or vertex only; overlap geometry polygonal, on the grid, no larger than either input up to the snap-rounding band (perimeter x 1 mm).
 - Non-vacuity checked once: letting a line through the parcel three times count as one pass makes the single-cut property fail with seed and WKT.
 
-Known gaps: divide-by-area is not implemented. The DB backstop compares metre doubles, so a T-junction between neighbours can still look like an overlap there; the API layer should check with core's exact predicate first.
+At this stage the database could mistake a shared T-junction for an overlap. ADR-005 resolves this with an integer-millimetre column. Divide-by-area remains an editor operation.
 
 ## ADR-005 · No-overlap enforcement: dataset advisory lock, deferred trigger as backstop (2026-12-11)
 
@@ -187,7 +193,7 @@ Invariant: no two active parcels in a dataset share interior area (`ST_Intersect
 - **Stale edits:** under the lock an explicit `version == expectedVersion` check returns `Stale(currentVersion)` before any other rule; `@Version` stays on the entity as a second line. Delete refuses split pieces (`HasParent`) and parents (`HasChildren`).
 - **Race test** (`ParcelWriteRaceIT`, full Spring context, two threads, two pooled connections, real transactions). Pause points come from a test-only `BeanPostProcessor` that adds advice to the `DatasetLock` and `OverlapQuery` proxies; production code has no test hooks. Pairs: overlap, containment, equality, shared edge. Placement 1: a `CyclicBarrier` holds both writers inside their transactions right before the lock call and releases them together. Placement 2: the first writer pauses after its overlap query while holding the lock; the test sees the second writer waiting in `pg_locks` before releasing the first. **20 iterations per pair and placement, 160 races**: every time exactly one winner for the three conflicting pairs and both for the shared edge; the loser's conflict names the winner with the expected area; a native self-join on the persisted rows finds no overlapping active pair.
 - **Non-vacuity:** with the lock statement replaced by a no-op, 7 of the 8 race cases fail: overlap and containment get two winners in the first iteration, equality is caught only by the trigger at commit (the request errors instead of returning a clean conflict), and all four placement-2 cases never see the second writer wait. Only shared edge with placement 1 passes, as it should.
-- **Negative control** (`OverlapBackstopIT`, plain JDBC, no lock). Deterministic: each transaction runs its deferred check (`SET CONSTRAINTS ALL IMMEDIATE`) while the other's insert is uncommitted; both pass, both commit, one overlapping active pair remains. Racing commits after a barrier, 20 iterations: **both committed in 14, the trigger rejected one writer in 6** (desk-1; the ratio varies by run, the test asserts only one-or-two commits and prints the counts). The trigger does reject an overlap written in one transaction or against committed rows.
+- **Negative control** (`OverlapBackstopIT`, plain JDBC, no lock). Deterministic: each transaction runs its deferred check (`SET CONSTRAINTS ALL IMMEDIATE`) while the other's insert is uncommitted; both pass, both commit, one overlapping active pair remains. Racing commits after a barrier, 20 iterations: **both committed in 14, the trigger rejected one writer in 6** (local run; the ratio varies by run, the test asserts only one-or-two commits and prints the counts). The trigger does reject an overlap written in one transaction or against committed rows.
 
 ## ADR-009 · Proof runner: no wall-clock ordering in the verdict (2026-12-11)
 
@@ -208,7 +214,7 @@ Dependencies (latest on Maven Central, checked 2026-12-11; `dependency:tree` sho
 Requests:
 
 - Bodies are read as a JSON tree (floats as `BigDecimal`, duplicate keys and trailing content refused) into request records (`RequestReader`). Only the JSON shape of the request schemas is checked there: 400 `bad-request`. Every geometric rule is a 422.
-- Order per request: `crs` and `If-Match` (400, 428), path ids (a non-UUID id is 404: it names no resource, and GET operations declare no 400), the body (400), geometry (422), then the write under the lock (404, 409, 412, 422 `overlap`). Split checks retired before the version (task order); replace and delete keep ADR-005's order (version first). A delete never returns `retired`: a retired parent always has children, so it is `has-children`.
+- Order per request: `crs` and `If-Match` (400, 428), path ids (a non-UUID id is 404: it names no resource, and GET operations declare no 400), the body (400), geometry (422), then the write under the lock (404, 409, 412, 422 `overlap`). The first implementation checked retirement before the version on split. ADR-019 records the change to check the version first on every update, split and delete. A delete never returns `retired`: a retired parent always has children, so it is `has-children`.
 - `If-Match`: exactly one header line holding one strong tag `"<n>"` (`^"[1-9][0-9]*"$`, surrounding whitespace ignored). Missing: 428. `*`, `W/"n"`, lists, unquoted, `"0"`, leading zeros, a second header line: 400. A well-formed tag larger than a `long` matches no version: 412.
 - Geometry: the fixtures' parse checks run on the positions as sent (`geojson-invalid`: no ring, fewer than 4 positions, non-finite such as `1e400`; `not-closed`; `holes-not-supported`), then `PolygonValidator.validateInput` on the grid. EPSG:3812 values are checked as decimals (more than 3 decimals is `non-integer-coordinate`); a value off the grid whose nearest double is a grid point (`650000.0000000000000001`) is passed on as the next double up, so core still reports it at its place in check order. WGS84 is projected and rounded (`toGrid`); a position Proj4J cannot project becomes (0, 0), which is `out-of-extent`. Cut-line coordinates off the grid become NaN, which core reports as `plan-line-invalid` / `non-integer-coordinate`. Reason positions and overlap geometry are returned in the request CRS.
 - Output: EPSG:3812 with at most 3 decimals, WGS84 with 9 (`new BigDecimal(double).setScale(9, HALF_UP)`), both written without exponent; rings as stored (canonical). `areaM2` is exact: twice the area in mm² over 2,000,000. Lists and `childIds` are in PostgreSQL's uuid order (the text order), not Java's signed `UUID.compareTo`.
@@ -230,8 +236,8 @@ Error mapping (`type` = `urn:parcel-service:problem:<slug>`, body `application/p
 
 Split (`POST .../split`), one `inDatasetLock` transaction:
 
-1. Load the parent: missing 404, retired 409; its version must equal `If-Match` (412).
-2. Load the active parcels; the neighbour candidates are those whose envelope meets the parent's envelope grown by 1 mm. Nothing outside can take part: a neighbour gets a vertex only where one of its edges contains a point of the parent's boundary, which lies inside the parent's envelope; every piece lies within one snap (0.5 mm per axis) of the parent, so a parcel whose interior meets a piece meets the grown envelope. The database check in step 5 covers every active parcel of the dataset regardless.
+1. Load the parent (404 if missing). On the current branch, compare its version with `If-Match` (412 if stale), then check for retirement (409).
+2. Find active neighbours whose envelope meets the parent's envelope grown by 1 mm. ADR-019 describes how PostGIS narrows the search. Nothing outside can take part: a neighbour gets a vertex only where one of its edges contains a point of the parent's boundary, which lies inside the parent's envelope; every piece lies within one snap (0.5 mm per axis) of the parent, so a parcel whose interior meets a piece meets the grown envelope. The database check in step 5 covers every active parcel of the dataset regardless.
 3. `SplitPlanner.planInSet` (added to core: `splitInSet` with plan rules also for one line, so a single bad line is `plan-line-invalid` with `lineIndex` 0 and its cut code as `lineReason`, never a bare cut code). Then the area against the stored parent must stay within `areaChangeBoundDoubledMm2` (else `cut-snap-invalid`).
 4. Retire the parent (version + 1), insert the pieces (`parentId`, "<parent name> 1..n" in core's piece order, no description or declared area), update the changed neighbours (re-validated to canonical form, version + 1).
 5. `OverlapQuery` for every piece and updated neighbour against all other active parcels, then `ActiveSet.check` on pieces and candidates. A failure throws inside the transaction, so parent, pieces and neighbours roll back together (tested by faking one database conflict: 422 `overlap`, parent still active at its version, neighbour unchanged). The deferred trigger checks the final state again at commit.
@@ -265,7 +271,7 @@ Two contract bugs found by the contract test in the API PR, fixed as a patch (no
 
 ## ADR-012 · Differential test: parcel-geom vs core vs PostGIS (2026-12-11)
 
-Invariant "client, server and DB agree": parcel-geom's published `results.json` (the client), core (JTS, the server's domain) and PostGIS (the database) give the same validity, area and split on the shared fixtures. `DifferentialIT` in `app/src/test/java/be/kristofs/parcels/app/differential/` (Testcontainers, the pinned PostGIS digest, Flyway schema, plain JDBC; no Spring context, no Node). It lives in app because it needs core, the adapters' migrations and a JSON reader: Jackson 3 is already on the app test classpath, while core's `MiniJson` is package-private test code that another module could only share through a test-jar (a gated `core/pom.xml` change). No new dependency.
+Compare parcel-geom’s published `results.json`, the Java geometry module and PostGIS on the shared validation, area and split cases. The [results](proof.md#shared-geometry-cases) explain the sole documented discrepancy on metre coordinates. `DifferentialIT` in `app/src/test/java/be/kristofs/parcels/app/differential/` (Testcontainers, the pinned PostGIS digest, Flyway schema, plain JDBC; no Spring context, no Node). It lives in app because it needs core, the adapters' migrations and a JSON reader: Jackson 3 is already on the app test classpath, while core's `MiniJson` is package-private test code that another module could only share through a test-jar (a gated `core/pom.xml` change). No new dependency.
 
 Pin integrity (`Corpus`, proved by `CorpusPinTest` on a temporary copy): `results.json` and the release tarball must match `lint/fixtures-pin.sha256`; `results.json` `fixturesVersion` must equal the tarball's `VERSION` (0.2.0) and `fixturesSha256` must name exactly the tarball's case files with their sha256; the committed `fixtures/` tree must equal the tarball. The case files are read out of the tarball itself, `results.json` only from its pinned path.
 
@@ -416,6 +422,12 @@ Extra cases: `polyline-repeated-position` now splits (was `cut-degenerate-line`)
 
 Property test `PolylinePropertyTest`: the generator also makes lines whose positions are all equal; JTS sees each line with repeats removed. Accepted plans may have fewer pieces than the unsnapped oracle has faces when two exact points snap to one grid point and close the face between them; such a face must be no larger than the snap bound. The snap bound counts each line's entry and exit, which snap but are not listed as inserted when they land on a parent vertex.
 
-Contract: v0.4.1 `CutLine` still lists "consecutive equal positions" under `cut-degenerate-line`. As ADR-017 says, `grid.json` wins; a text-only contract patch follows separately.
+Contract v0.4.2 clarified the handling of consecutive equal positions. Its introduction and the example for `GET /rules` still refer to fixtures 0.1.0. The service reports and uses fixtures 0.2.0. Keep the published [contract checksum](proof.md#reproduce) stable and correct those references in the next contract release.
 
 Mutation: `Cutter.check` and `Cutter.sameChord` changed; every anchor in `build/mutation/mutation-thresholds.json` still matches. PIT: 1013 mutants, 786 detected (77.59 %), 198 survived, 29 without coverage; critical 21/21 killed; floor stays 74 %. PIT took 27.5 min.
+
+## ADR-019 · Reads and splits after v0.1.0 (2026-12-12)
+
+- **Stale splits.** When two editors split the same parcel, the first save retires the parent and advances its version. The second editor needs to know that their version has changed. Checking `If-Match` before retirement returns `412` and the current version. A fresh request to split an already retired parent still gets `409`. [ApiContractIT](../app/src/test/java/be/kristofs/parcels/app/api/ApiContractIT.java) exercises both paths.
+- **Neighbour search.** The original split loaded every active polygon while the writer held the dataset lock. [ParcelRepository](../adapters/src/main/java/be/kristofs/parcels/adapters/persistence/ParcelRepository.java) now asks PostGIS for active parcels whose bounding boxes intersect the parent’s envelope expanded by 1 mm. The query can use the existing GiST index. PostGIS may return extra candidates, so Java still checks the exact bounds. The final overlap check continues to cover the full dataset.
+- **Parcel history.** A request for `status=all` already returns parents and children in ID order. [ParcelController](../app/src/main/java/be/kristofs/parcels/app/api/ParcelController.java) groups children from those same rows to populate `childIds`. This avoids a separate query per retired parcel and keeps lineage consistent with the returned snapshot.
