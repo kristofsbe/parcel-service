@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
+import org.locationtech.jts.geom.Envelope;
 import org.locationtech.jts.geom.Polygon;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
@@ -43,6 +44,17 @@ public class ParcelStore {
   @Transactional(readOnly = true)
   public List<StoredParcel> findActive(UUID datasetId) {
     return parcels.findByDatasetIdAndStatusOrderById(datasetId, ParcelStatus.ACTIVE).stream()
+        .map(ParcelStore::toRecord)
+        .toList();
+  }
+
+  /** Spatial index prefilter. PostGIS bounding boxes can include extra candidates. */
+  @Transactional(readOnly = true)
+  public List<StoredParcel> findActiveInBounds(UUID datasetId, Envelope bounds) {
+    return parcels
+        .findActiveInBounds(
+            datasetId, bounds.getMinX(), bounds.getMinY(), bounds.getMaxX(), bounds.getMaxY())
+        .stream()
         .map(ParcelStore::toRecord)
         .toList();
   }
