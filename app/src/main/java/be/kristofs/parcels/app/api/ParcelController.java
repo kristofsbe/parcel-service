@@ -12,8 +12,11 @@ import be.kristofs.parcels.core.geometry.ValidPolygon;
 import be.kristofs.parcels.core.parcel.ParcelStatus;
 import jakarta.servlet.http.HttpServletRequest;
 import java.net.URI;
+import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpHeaders;
@@ -72,7 +75,19 @@ class ParcelController {
     }
     UUID dataset = existingDataset(datasetId);
     List<StoredParcel> found = all ? parcels.findAll(dataset) : parcels.findActive(dataset);
-    List<Dtos.Parcel> features = found.stream().map(p -> geo.parcel(p, childIds(p))).toList();
+    // The full listing already contains every child in id order. Use the same snapshot for
+    // lineage instead of issuing a separate query for every retired parent.
+    Map<UUID, List<UUID>> children = new HashMap<>();
+    if (all) {
+      for (StoredParcel p : found) {
+        UUID parent = p.parentId();
+        if (parent != null) {
+          children.computeIfAbsent(parent, ignored -> new ArrayList<>()).add(p.id());
+        }
+      }
+    }
+    List<Dtos.Parcel> features =
+        found.stream().map(p -> geo.parcel(p, children.getOrDefault(p.id(), List.of()))).toList();
     return ResponseEntity.ok()
         .contentType(Http.GEO_JSON)
         .header(Http.CONTENT_CRS, Crs.of(crs).contentCrs())

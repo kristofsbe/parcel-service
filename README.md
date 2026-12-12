@@ -1,159 +1,89 @@
-# parcel-service
+# Parcel Service
 
-Backend for [parcel-editor](https://github.com/kristofsbe/parcel-editor): land parcels as GeoJSON over REST, stored in PostGIS, with server-side geometry validation, atomic polyline splits, and concurrent write guards.
+A land management team needs to split a field in two. The new dividing line ends on a neighbour’s boundary. A colleague still has the original field open and could overwrite the change.
 
-![parcel-service animated walkthrough: atomic 1 mm grid polyline split, concurrent write guard, three-way TS/JTS/PostGIS differential check, and v0.1.0 proof numbers](docs/media/demo.gif)
+Parcel Service is the Java backend for [Parcel Editor](https://github.com/kristofsbe/parcel-editor). It saves both new plots and the updated boundary together, keeps a record of the original field and tells the second editor when their copy is out of date.
 
-[Watch as MP4 (30 fps)](docs/media/demo.mp4)
+![A 100 m square field becomes two 5,000 m² plots. The neighbouring field gains the same boundary point. A second save based on the old version is refused.](docs/media/demo.gif)
 
-Key numbers from `v0.1.0` (method and sources in [docs/proof.md](docs/proof.md)):
+[Watch the illustrated example (MP4, 24 seconds)](docs/media/demo.mp4) · [Still image](docs/media/overview.png) · [Replay the requests](docs/walkthrough.md)
 
-- **Concurrent writes**: 160 barrier-controlled races on real PostGIS transactions: one winner per conflicting pair, both writers for a shared edge. With the lock replaced by a no-op, 7 of 8 race cases fail; with the trigger alone (no lock), both overlapping writers committed in 10 of 20 races in `v0.1.0` (14 of 20 locally; deterministic interleaving always commits both).
-- **1 mm integer grid**: T-junctions misjudged as overlap drop from 432 of 999 on metre doubles to 0 of 999 on the integer-millimetre copy `geom_mm`.
-- **Three-way differential agreement**: 105/105 compared cases of shared fixtures `0.2.0` agree across TypeScript (`parcel-geom` 0.3.1), Java (`core`/JTS), and PostGIS `3.6.4` / GEOS `3.14.1` (+ 1 allowlisted PostGIS metre-vs-mm validation case, 19 divide/roundtrip cases skipped, 0 disagree), plus 19/19 service polyline cases.
-- **Tests and proof scenarios**: 410 tests in `mise run verify` (234 core, 76 app unit, 47 adapter integration, 53 app integration; 0 failures, 19 skipped fixture cases), 4/4 proof scenarios green (71/71 assertions: api-flow 30, differential 21, race 14, smoke 6), and 500,000 cases per property in the long property run (100,000/seed × 5 seeds, 70 tests, 0 failures).
-- **Mutation testing**: 786 of 1,013 core-geometry mutants detected (77.59%, floor 74%), with 21 of 21 named critical mutants killed.
+## What happens when someone saves
 
-## Proof
+In the [example tested over HTTP](app/src/test/java/be/kristofs/parcels/app/api/ApiContractIT.java), field A shares its eastern edge with B. A cut halfway up A creates two plots of 5,000 m² each. B keeps its area and gains a point along the shared edge. All three active plots now refer to exactly the same point.
 
-Every release carries a proof pack: [proof-pack-v0.1.0.zip](https://github.com/kristofsbe/parcel-service/releases/download/v0.1.0/proof-pack-v0.1.0.zip) (411.61 KiB, start with `index.md` inside). What each part proves, and how to rebuild it: [docs/proof.md](docs/proof.md).
+A stays in the register as a retired parcel, linked to both new plots. If a check fails, the transaction rolls back and the original fields stay as they were.
 
-## Architecture and the claim
+## Architecture
 
-```mermaid
-flowchart LR
-  client["parcel-editor<br/>REST adapter"] -->|"GeoJSON, ETag / If-Match"| app
-  subgraph service["parcel-service"]
-    app["app<br/>Spring Boot 4 REST<br/>problem+json, If-Match"]
-    core["core<br/>pure geometry, exact arithmetic<br/>on the 1 mm EPSG:3812 grid"]
-    adapters["adapters<br/>Hibernate Spatial, dataset advisory lock,<br/>Flyway migrations"]
-    app --> core
-    app --> adapters
-    adapters --> core
-  end
-  adapters --> db[("PostgreSQL 18 + PostGIS 3.6<br/>deferred overlap trigger (backstop)<br/>geom_mm integer-mm copy")]
-```
+![Spring Boot coordinates each request. The geometry module plans the split. The persistence adapter locks the dataset and writes the result to PostGIS, which checks for overlap at commit.](docs/media/architecture.svg)
 
-**Claim:** two clients writing overlapping parcels at the same time can never both succeed.
+The application is one Spring Boot service with three Maven modules. The [HTTP layer](app/src/main/java/be/kristofs/parcels/app/api) accepts GeoJSON and delegates the transaction to [ParcelSplitService](app/src/main/java/be/kristofs/parcels/app/service/ParcelSplitService.java). [Core](core/src/main/java/be/kristofs/parcels/core/geometry) handles geometry with Java and JTS, independent of Spring and the database. The [persistence adapter](adapters/src/main/java/be/kristofs/parcels/adapters/persistence) uses Hibernate Spatial and PostGIS.
 
-Overlap means shared interior area (`ST_Intersects AND NOT ST_Touches`): containment and equality count, a shared edge or corner does not. Every write (create, update, split) runs in a `READ COMMITTED` transaction whose first statement is `pg_advisory_xact_lock` on the dataset. A deferred constraint trigger checks the final state at commit as a backstop. `core` has no Spring, JPA, Jackson, or I/O; ArchUnit and a lint allowlist enforce the boundary.
+### Two ways a save can go wrong
 
-Limits:
+- **Two people edit the same field.** The editor sends the parcel’s last known `ETag` in the `If-Match` header. A stale version returns `412` with the current version. A missing precondition returns `428`.
+- **Two people draw different fields over the same ground.** Neither field has a prior version to check. Writers take a [PostgreSQL advisory lock](adapters/src/main/java/be/kristofs/parcels/adapters/persistence/DatasetLock.java) for the dataset before checking the other parcels. Under `READ COMMITTED`, the next writer sees the first commit when it checks for overlap. A conflict returns `422` with the affected parcels and overlap geometry.
 
-- One PostgreSQL database: the lock lives there. Several service instances on one database would share it, though only a single instance is tested.
-- One writer per dataset at a time. Writes are short and reads never take the lock. Two datasets whose lock keys collide only wait for each other.
-- The guarantee covers writes through the service. Direct SQL writers only meet the trigger, which under `READ COMMITTED` does not see another transaction's uncommitted rows (shown by the negative control above).
-- Out of scope: holes and multipolygons, divide-by-area, authentication. The service is not deployed publicly.
+The lock serialises even unrelated edits within one dataset. Reads can continue. A [deferred trigger](adapters/src/main/resources/db/migration/V2__parcel_overlap_backstop.sql) checks the final state at commit. On its own it can miss another writer’s uncommitted changes, so the concurrency guarantee depends on all writers using the service.
 
-## Invariants
+### Where the boundary goes
 
-| Invariant | Enforcement layer | File | Proof command |
-|---|---|---|---|
-| No two active parcels overlap, also under concurrent writes | Dataset advisory lock as first statement | [`DatasetTransactions.java`](app/src/main/java/be/kristofs/parcels/app/service/DatasetTransactions.java), [`DatasetLock.java`](adapters/src/main/java/be/kristofs/parcels/adapters/persistence/DatasetLock.java) | `mise run proof race` |
-| No write path skips the lock | Lock token required by every store write; repository and entity package-private | [`ParcelStore.java`](adapters/src/main/java/be/kristofs/parcels/adapters/persistence/ParcelStore.java), [`ParcelWritesNeedTheLockTest.java`](app/src/test/java/be/kristofs/parcels/app/service/ParcelWritesNeedTheLockTest.java) | `mise run verify` |
-| Final state has no overlap (backstop) | Deferred constraint trigger on `geom_mm` | [`V2__parcel_overlap_backstop.sql`](adapters/src/main/resources/db/migration/V2__parcel_overlap_backstop.sql) | `mise run verify` (`OverlapBackstopIT`) |
-| Stored geometry is valid, SRID 3812, non-zero area, no holes | DB CHECK constraints, after core validation | [`V1__datasets_and_parcels.sql`](adapters/src/main/resources/db/migration/V1__datasets_and_parcels.sql), [`V3__parcel_geom_valid_on_grid.sql`](adapters/src/main/resources/db/migration/V3__parcel_geom_valid_on_grid.sql), [`PolygonValidator.java`](core/src/main/java/be/kristofs/parcels/core/geometry/PolygonValidator.java) | `mise run verify` (`ParcelRoundTripIT`) |
-| Shared edges stay exact after a split | Exact rationals, snapped once to the mm grid, inserted into every affected ring | [`SplitPlanner.java`](core/src/main/java/be/kristofs/parcels/core/geometry/SplitPlanner.java), [`ActiveSet.java`](core/src/main/java/be/kristofs/parcels/core/geometry/ActiveSet.java) | `mise run verify` (property tests), `mise run proof api-flow` |
-| A split is atomic | One locked transaction for parent, pieces, and neighbours | [`ParcelSplitService.java`](app/src/main/java/be/kristofs/parcels/app/service/ParcelSplitService.java) | `mise run proof api-flow` |
-| Stale edits are refused | Version check under the lock, ETag / `If-Match` (412, 428) | [`ParcelController.java`](app/src/main/java/be/kristofs/parcels/app/api/ParcelController.java), [`ParcelStore.java`](adapters/src/main/java/be/kristofs/parcels/adapters/persistence/ParcelStore.java) | `mise run proof api-flow` |
-| Client, server, and database agree | Differential test on the pinned fixtures | [`DifferentialIT.java`](app/src/test/java/be/kristofs/parcels/app/differential/DifferentialIT.java) | `mise run proof differential` |
-| Responses match the contract | Contract test over real HTTP | [`ApiContractIT.java`](app/src/test/java/be/kristofs/parcels/app/api/ApiContractIT.java) | `mise run verify` |
-| `core` stays pure; JPA and JTS types stay out of the API | ArchUnit, lint rule 004, core classpath | [`LayerRules.java`](app/src/test/java/be/kristofs/parcels/architecture/LayerRules.java) | `mise run verify` |
+A shared edge or corner is legal. Containment and identical polygons both count as overlap. The [spatial query](adapters/src/main/java/be/kristofs/parcels/adapters/persistence/OverlapQuery.java) uses `ST_Intersects AND NOT ST_Touches` to cover all four cases.
 
-## Reproduce
+The [split planner](core/src/main/java/be/kristofs/parcels/core/geometry/SplitPlanner.java) computes intersections as fractions, rounds each new point once to a 1 mm grid in Belgian Lambert 2008 and reuses it on both sides. The grid defines numerical precision. Survey accuracy depends on the source data.
 
-Requires Docker and [mise](https://mise.jdx.dev).
+## Evidence
+
+| Question | Result |
+| --- | --- |
+| Can two conflicting saves both succeed? | Across [160 controlled races](app/src/test/java/be/kristofs/parcels/app/service/ParcelWriteRaceIT.java) on PostGIS, one write succeeded for each conflicting pair. Both succeeded when the fields only shared an edge. |
+| Does the grid make a measurable difference? | Using floating-point metres, PostGIS flagged 432 of 999 valid boundary junctions as overlaps. With integer millimetres, it flagged none. |
+| Do the editor and server agree? | Java matched the editor in all 105 cases compared. Of the 124 shared cases, the suite skips 10 area divisions and 9 coordinate conversions. PostGIS had [one documented discrepancy](docs/proof.md#shared-geometry-cases) within the 105. |
+
+The [v0.1.0 release](https://github.com/kristofsbe/parcel-service/releases/tag/v0.1.0) includes [test reports and scenario results](https://github.com/kristofsbe/parcel-service/releases/download/v0.1.0/proof-pack-v0.1.0.zip). Its four scenarios passed all 71 assertions. The [test notes](docs/proof.md) cover the race setup, negative controls, property tests and mutation results. Throughput and lock-wait times remain unmeasured.
+
+## Run locally
+
+From the repository root, use Docker and [mise](https://mise.jdx.dev) to start the API with a disposable database. The Maven wrapper builds the executable JAR. Flyway applies the schema on startup.
 
 ```sh
 mise install
-mise run verify   # static gates, unit, property, and integration tests
-mise run proof    # all proof scenarios; --seed N pins the api-flow layout
+mise exec -- ./mvnw -DskipTests package
+image=$(awk -F '[<>]' '/<postgis.image>/ {print $3}' pom.xml)
+docker run -d --rm --name parcel-demo-db -p 127.0.0.1:55432:5432 \
+  -e POSTGRES_DB=parcels -e POSTGRES_USER=parcels -e POSTGRES_PASSWORD=demo-only "$image"
+docker exec parcel-demo-db pg_isready -h 127.0.0.1 -U parcels -d parcels
 ```
 
-Output: `proof/out/<sha>/<scenario>/<seed>/summary.json`. Mutation testing (`mise run mutation`, ~35 min), the long property run (`mise run property:long`), and the proof pack (`mise run proof:pack`) are described in [docs/proof.md](docs/proof.md#reproduce).
+Once `pg_isready` reports `accepting connections` (repeat the last command if needed), start the service.
 
-## Numbers and method
+```sh
+SPRING_DATASOURCE_URL=jdbc:postgresql://127.0.0.1:55432/parcels \
+SPRING_DATASOURCE_USERNAME=parcels SPRING_DATASOURCE_PASSWORD=demo-only \
+  mise exec -- java -jar app/target/parcel-service.jar --server.address=127.0.0.1
+```
 
-- **Race** (`ParcelWriteRaceIT`): two threads, two pooled connections, real transactions. Pairs: overlap, containment, equality, shared edge. Either a barrier releases both writers right before the lock call, or the first writer pauses while holding the lock and the test observes the second waiting in `pg_locks`. 20 iterations per pair and pause point (160 races). A self-join on the stored rows confirms no overlapping active pair.
-- **Non-vacuity**: replacing the lock statement with a no-op fails 7 of 8 race cases.
-- **Differential** (`DifferentialIT`): compares parcel-editor's published `results.json`, `core` (JTS on integer millimetres), and PostGIS on validity, area, and split; the single PostGIS metre-vs-mm disagreement (`validate.json/exact-long-edge-touch`) is allowlisted by name.
-- **Property tests**: custom seeded generator, `@ParameterizedTest` per seed, 25,000 cases per property on every build (5,000/seed × 5 seeds) and 500,000 per property in the release run (100,000/seed × 5 seeds, 70 tests); failures print seed and WKT.
+Open [the geometry rules](http://localhost:8080/rules) or [Swagger UI](http://localhost:8080/swagger-ui/index.html). To try a split, [follow the HTTP walkthrough](docs/walkthrough.md) or start the map in another terminal from the [Parcel Editor](https://github.com/kristofsbe/parcel-editor) repository root with Node 26 and Vite+.
 
-Full numbers and sources: [docs/proof.md](docs/proof.md#numbers).
+```sh
+vp install
+VITE_PARCEL_SERVICE_URL=http://localhost:8080 vp run demo:dev
+```
 
-## Tested matrix and known limits
+Open [the local editor](http://localhost:5173), add the sample set, split a field and save. Reload to see the stored result. The public editor demo uses browser storage. The server commits each split atomically, though a whole editing session may involve several requests.
 
-| Part | Version |
-|---|---|
-| Java | Temurin 25.0.5.1 |
-| Spring Boot | 4.2.0 (Jackson 3) |
-| Hibernate ORM + Spatial | 7.4.15.Final |
-| JTS / Proj4J | 1.20.0 / 1.5.0 |
-| Flyway | 12.11.0 |
-| PostgreSQL / PostGIS / GEOS | 18.6 / 3.6.4 / 3.14.1, image `postgis/postgis@sha256:4a43e3c3…` (pinned in `pom.xml`) |
-| Testcontainers | 2.0.5 |
-| Maven | 3.9.16 (wrapper) |
+Stop the API and editor with Ctrl+C. Run `docker stop parcel-demo-db` to remove the disposable database and its data.
 
-Known limits, besides those of the claim:
+## Tests and further reading
 
-- Divide-by-area is not implemented (10 fixture cases skipped).
-- PostGIS `ST_Area` on `geom_mm` loses exactness beyond 2^53; the service computes area directly on integers.
-- No lock-wait latency measurements yet.
+```sh
+mise run verify           # Static checks, unit tests and container integration tests
+mise run proof --seed 1   # HTTP workflow, write races, geometry comparisons and startup
+```
 
-For production deployment, add authentication and per-dataset authorisation, a lock wait timeout with wait-time metrics, and restrict direct SQL write access to `parcel`.
+- [OpenAPI contract](contracts/openapi.yaml) · [Versioned download](https://github.com/kristofsbe/parcel-service/releases/tag/contract-v0.4.2) · [Design decisions](docs/decisions.md)
+- **Scope.** Single-ring polygons, no holes. The server supports straight and bent cuts. Divide-by-area runs in the editor. The API has no authentication and is intended for local use. A shared deployment would need per-dataset permissions, restricted database write access and a limit on lock waits.
+- **Development.** AI coding agents implemented the service from a written contract. One review found that saving identical content left the old version valid, which let a second writer reuse a stale ETag. The [regression tests](app/src/test/java/be/kristofs/parcels/app/api/ApiAdversarialIT.java) cover that case.
 
-## Mutation testing and corrections ledger
-
-PIT 1.30.2 on core geometry (`STRONGER` mutators): 1,013 mutants generated, 786 detected (77.59%: 780 killed, 6 timed out), 198 survived, 29 no coverage; floor 74% in [`mutation-thresholds.json`](build/mutation/mutation-thresholds.json). All 21 named critical mutants (grid snapping, two pieces per cut, self-intersection, the touches exclusion, minimum area, full plan lines) must be generated and killed; 21/21 are. Runs per release, not on PRs. Details: ADR-013, ADR-017, and ADR-018.
-
-Corrections ledger: each rule in [`lint/rules/`](lint/rules) records a real agent mistake with a must-flag test. `lint/check.sh` enforces them in `mise run verify`.
-
-| Rule | Message |
-|---|---|
-| `001-no-jackson2-imports` | Import Jackson 3 from `tools.jackson.*` (only `com.fasterxml.jackson.annotation` keeps its old package). |
-| `002-no-jts-io-common` | Map GeoJSON by hand (DTO records + `GeometryFactory`) instead of using jts-io-common readers and writers. |
-| `003-no-st-overlaps` | Test overlap with `ST_Intersects(a, b) AND NOT ST_Touches(a, b)`, not `ST_Overlaps` (also checked in `*.sql`). |
-| `004-core-allowlist` | `core` may only use `java.*`, `org.locationtech.jts.*`, `org.jspecify.*`, and its own packages. |
-
-`lint/check.sh` also rejects `ast-grep-ignore` comments, any `pom.xml` that drops the gates parent, and `parcel-editor` fixtures that do not match their sha256 pin.
-
-## Contract
-
-[`contracts/openapi.yaml`](contracts/openapi.yaml), version `0.4.2`, published as [contract-v0.4.2](https://github.com/kristofsbe/parcel-service/releases/tag/contract-v0.4.2) (`openapi.yaml`, 31.33 KiB, sha256 `dc26cb031b51ce7dd48cbc3d8d5947bcd9cfb5651d9b7be0c36bc28338529e98`) so clients pin it by URL and checksum. Geometry rules follow parcel-editor's shared fixtures, vendored under `fixtures/parcel-editor/v0.2.0/` and pinned by sha256 in [`lint/fixtures-pin.sha256`](lint/fixtures-pin.sha256). Errors use `application/problem+json`; the OpenAPI UI is served at `/swagger-ui/index.html`.
-
-## Decisions and how this was built
-
-[docs/decisions.md](docs/decisions.md):
-
-| ADR | Title |
-|---|---|
-| 001 | API contract v0.1 |
-| 002 | Foundation |
-| 003 | Spike: spatial round trip |
-| 004 | Core geometry; spike: JTS side of the shared fixtures |
-| 005 | No-overlap enforcement: dataset advisory lock, deferred trigger as backstop |
-| 006 | Gate hardening |
-| 007 | API contract v0.2 |
-| 008 | API contract v0.3: aligned with the shared fixtures |
-| 009 | Proof runner: no wall-clock ordering in the verdict |
-| 010 | REST API on contract v0.3.0 |
-| 011 | API contract v0.3.1 |
-| 012 | Differential test: parcel-geom vs core vs PostGIS |
-| 013 | Mutation testing: PIT on core geometry, named critical mutants |
-| 014 | Validity also checked on the millimetre copy |
-| 015 | Proof scenarios: api-flow, race, differential |
-| 016 | Release pipeline and proof pack |
-| 017 | API contract v0.4.0: polyline cut lines |
-| 018 | Shared fixtures 0.2.0 |
-
-How this was built: coding agents wrote the code against a written plan, claim, and contract. A lead agent planned each step and ran one implementer subagent at a time; the larger PRs (database guard, REST API) also got a separate verifier subagent that wrote adversarial tests before merging. Every PR had to pass the same gates: `mise run verify`, `mise run proof --seed 1`, and the gate guard, which fails a PR that touches gate files (`.github/`, `lint/`, `proof/`, `build/`, ArchUnit rules, thresholds) without the `gate-change` label.
-
-Agent changes rejected by the checks:
-
-- **Database guard PR**: the overlap trigger did not fire on `UPDATE OF id`, and the public JPA repository allowed writes without the lock. The verifier caught both. The trigger now lists every column it reads (`id`, `geom`, `status`, `dataset_id`), and the repository and entity are package-private so a write without the lock token does not compile (`ParcelWritesNeedTheLockTest`).
-- **REST API PR**: a replace with identical content returned 200 without incrementing the version, so a second client holding the old ETag could still write (lost update). Strings containing U+0000 and oversized `declaredAreaM2` values returned 500. The verifier's tests in `ApiAdversarialIT` failed before each fix.
-- **Overlap on metre doubles**: a probe in `OverlapBackstopIT` showed a legal T-junction reported as overlap in 432 of 999 cases. Fixed before merge with the generated integer-millimetre column `geom_mm` (0 of 999).
-
-## License
-
-[MIT](LICENSE)
+[MIT licence](LICENSE)

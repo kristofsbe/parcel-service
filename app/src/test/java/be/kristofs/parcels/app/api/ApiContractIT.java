@@ -552,8 +552,12 @@ class ApiContractIT {
         .isEqualTo(409);
     Reply retiredRead = get(PARCEL, parcelPath(a));
     assertThat(retiredRead.body().get("properties").get("childIds")).hasSize(2);
-    assertThat(get(PARCELS, "/datasets/" + dataset + "/parcels?status=all").body().get("features"))
-        .hasSize(5);
+    var all = get(PARCELS, "/datasets/" + dataset + "/parcels?status=all").body().get("features");
+    assertThat(all).hasSize(5);
+    assertThat(all.values())
+        .filteredOn(p -> p.get("id").stringValue().equals(a))
+        .extracting(p -> p.get("properties").get("childIds"))
+        .containsExactly(retiredRead.body().get("properties").get("childIds"));
     assertThat(get(PARCELS, "/datasets/" + dataset + "/parcels").body().get("features")).hasSize(4);
 
     // Read, rename, save in WGS84 never moves a vertex (shared vertex included).

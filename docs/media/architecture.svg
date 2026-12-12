@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="460" viewBox="0 0 1100 460" role="img" aria-labelledby="heading summary">
+  <title id="heading">Saving a split</title>
+  <desc id="summary">The API calls a Spring service that locks the dataset through the persistence adapter, plans the split with pure geometry, then writes to PostGIS in the same transaction.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto-start-reverse"><path d="M1 1L7 4L1 7" fill="none" stroke="#11667b" stroke-width="1.5"/></marker>
+  </defs>
+  <rect width="1100" height="460" fill="#f5f8fa" rx="14"/>
+  <g font-family="Arial, Helvetica, sans-serif" fill="#132b3a">
+    <text x="36" y="45" text-anchor="start" font-size="21" font-weight="700" fill="#11667b">A split request</text>
+    <rect x="38" y="82" width="292" height="110" rx="10" stroke="#becfd9" stroke-width="2" fill="white"/>
+    <text x="184" y="131" text-anchor="middle" font-size="24" font-weight="700" fill="#132b3a">HTTP API</text>
+    <text x="184" y="165" text-anchor="middle" font-size="20" font-weight="400" fill="#3e5666">GeoJSON and If-Match</text>
+    <rect x="404" y="82" width="292" height="110" rx="10" stroke="#11667b" stroke-width="2" fill="#dff2f4"/>
+    <text x="550" y="131" text-anchor="middle" font-size="24" font-weight="700" fill="#132b3a">Spring Boot service</text>
+    <text x="550" y="165" text-anchor="middle" font-size="20" font-weight="400" fill="#3e5666">One transaction per split</text>
+    <rect x="770" y="82" width="292" height="110" rx="10" stroke="#becfd9" stroke-width="2" fill="white"/>
+    <text x="916" y="131" text-anchor="middle" font-size="24" font-weight="700" fill="#132b3a">Geometry core</text>
+    <text x="916" y="165" text-anchor="middle" font-size="20" font-weight="400" fill="#3e5666">Java and JTS, no I/O</text>
+    <path d="M332 137H396" fill="none" stroke="#11667b" stroke-width="3" stroke-linejoin="round" marker-end="url(#arrow)"/>
+    <path d="M704 137H762" fill="none" stroke="#11667b" stroke-width="3" stroke-linejoin="round" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+    <path d="M550 195V298" fill="none" stroke="#11667b" stroke-width="3" stroke-linejoin="round" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+    <text x="575" y="254" text-anchor="start" font-size="20" font-weight="400" fill="#11667b">Lock, read and write</text>
+    <text x="36" y="255" text-anchor="start" font-size="21" font-weight="700" fill="#11667b">Inside the transaction</text>
+    <rect x="38" y="305" width="292" height="110" rx="10" stroke="#becfd9" stroke-width="2" fill="white"/>
+    <text x="184" y="354" text-anchor="middle" font-size="24" font-weight="700" fill="#132b3a">Dataset lock</text>
+    <text x="184" y="388" text-anchor="middle" font-size="20" font-weight="400" fill="#3e5666">One writer per dataset</text>
+    <rect x="404" y="305" width="292" height="110" rx="10" stroke="#11667b" stroke-width="2" fill="#dff2f4"/>
+    <text x="550" y="354" text-anchor="middle" font-size="24" font-weight="700" fill="#132b3a">Persistence adapter</text>
+    <text x="550" y="388" text-anchor="middle" font-size="20" font-weight="400" fill="#3e5666">Hibernate Spatial and SQL</text>
+    <rect x="770" y="305" width="292" height="110" rx="10" stroke="#becfd9" stroke-width="2" fill="white"/>
+    <text x="916" y="354" text-anchor="middle" font-size="24" font-weight="700" fill="#132b3a">PostGIS</text>
+    <text x="916" y="388" text-anchor="middle" font-size="20" font-weight="400" fill="#3e5666">Check overlap at commit</text>
+    <path d="M402 360H338" fill="none" stroke="#11667b" stroke-width="3" stroke-linejoin="round" marker-end="url(#arrow)"/>
+    <path d="M698 360H762" fill="none" stroke="#11667b" stroke-width="3" stroke-linejoin="round" marker-end="url(#arrow)"/>
+  </g>
+</svg>

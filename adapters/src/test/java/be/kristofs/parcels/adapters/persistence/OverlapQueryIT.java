@@ -58,6 +58,17 @@ class OverlapQueryIT {
     square = insert(datasetId, rect(0, 0, 10, 10));
   }
 
+  @Test
+  void splitPrefilterKeepsTheOneMillimetreMarginAndExcludesDistantParcels() {
+    UUID near = insert(datasetId, rect(10.001, 0, 20, 10));
+    insert(datasetId, rect(100, 100, 110, 110));
+    Envelope bounds = rect(0, 0, 10, 10).getEnvelopeInternal();
+    bounds.expandBy(0.001);
+    assertThat(store.findActiveInBounds(datasetId, bounds))
+        .extracting(StoredParcel::id)
+        .containsExactlyInAnyOrder(square, near);
+  }
+
   static Stream<Arguments> conflicting() {
     return Stream.of(
         Arguments.of("partial overlap", rect(5, 5, 15, 15), 25.0),

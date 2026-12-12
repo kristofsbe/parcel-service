@@ -35,7 +35,7 @@ import org.springframework.stereotype.Service;
  * <ol>
  *   <li>load the parent (not found), compare its version with {@code If-Match} (412 if stale), and
  *       refuse retired parents (409);
- *   <li>load the active parcels; the neighbour candidates are those whose envelope meets the
+ *   <li>query nearby active parcels; the neighbour candidates are those whose envelope meets the
  *       parent's envelope grown by 1 mm ({@link #neighbourCandidates});
  *   <li>{@link SplitPlanner#planInSet} with the parent and the candidates;
  *   <li>retire the parent (version + 1), insert the pieces ({@code parentId}, "name 1..n" in core's
@@ -67,9 +67,9 @@ public class ParcelSplitService {
   }
 
   /**
-   * Splits the active parcel {@code parcelId} along {@code lines}: two-point lines in EPSG:3812
-   * metres, on the grid (a coordinate that is not a grid point, e.g. NaN, is refused by core as
-   * {@code non-integer-coordinate}).
+   * Splits the active parcel {@code parcelId} along {@code lines}: polylines in EPSG:3812 metres,
+   * on the grid (a coordinate that is not a grid point, e.g. NaN, is refused by core as {@code
+   * non-integer-coordinate}).
    */
   public WriteOutcome.OfSplit split(
       UUID datasetId,
@@ -104,7 +104,8 @@ public class ParcelSplitService {
     }
 
     List<StoredParcel> candidates =
-        neighbourCandidates(parent, store.findActive(dataset.datasetId()));
+        neighbourCandidates(
+            parent, store.findActiveInBounds(dataset.datasetId(), searchBounds(parent)));
     List<SetMember> members = new ArrayList<>();
     members.add(new SetMember(parent.id().toString(), parent.geom()));
     candidates.forEach(c -> members.add(new SetMember(c.id().toString(), c.geom())));
@@ -196,6 +197,12 @@ public class ParcelSplitService {
     return new WriteOutcome.SplitApplied(retired, pieces, updated);
   }
 
+  private static Envelope searchBounds(StoredParcel parent) {
+    Envelope bounds = parent.geom().getEnvelopeInternal();
+    bounds.expandBy(CANDIDATE_MARGIN_M);
+    return bounds;
+  }
+
   /**
    * Active parcels other than the parent whose envelope meets the parent's envelope grown by 1 mm.
    * Nothing else can take part in the split: a neighbour gets a vertex only where one of its edges
@@ -205,8 +212,7 @@ public class ParcelSplitService {
    * every active parcel of the dataset regardless.
    */
   static List<StoredParcel> neighbourCandidates(StoredParcel parent, List<StoredParcel> active) {
-    Envelope grown = new Envelope(parent.geom().getEnvelopeInternal());
-    grown.expandBy(CANDIDATE_MARGIN_M);
+    Envelope grown = searchBounds(parent);
     List<StoredParcel> out = new ArrayList<>();
     for (StoredParcel p : active) {
       if (!p.id().equals(parent.id()) && grown.intersects(p.geom().getEnvelopeInternal())) {
